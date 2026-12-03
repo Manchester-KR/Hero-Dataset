@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use Hero Dataset, please cite this dataset."
+type: dataset
+title: "Hero Dataset"
+version: "1.0.0"
+authors:
+  - family-names: "Xu"
+    given-names: "Beiyu"
+    affiliation: "University of Manchester"
+repository-code: "https://github.com/Manchester-KR/Hero-Dataset"
+url: "https://zenodo.org/records/24781138"
+doi: "10.5281/zenodo.24781138"
+date-released: "2026-12-03"
+# License covers contributed dataset material; upstream corpus licenses remain.
+# See Data/LICENSE.md for upstream attribution and license distinctions.
+license: CC-BY-4.0

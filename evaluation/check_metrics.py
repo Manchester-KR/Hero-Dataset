@@ -1,0 +1,210 @@
+"""Local Python regression checks; run with python -B evaluation/check_metrics.py."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'evaluation'))
+
+from answer_matcher import answer_text, normalize_text
+from score import answer_scores, evaluate, validate_submissions
+from summarize import summarize
+
+
+def text_scores(gold, predicted):
+    return answer_scores('q', predicted, {'gold': {'q': {'answer_items': [{'label': label} for label in gold]}}})
+
+
+assert normalize_text('  Foo “Straße”\t A—B  ') == 'foo “strasse” a—b'
+assert normalize_text('U.S.A.') == 'u.s.a.'
+assert normalize_text('C++') == 'c++'
+assert normalize_text('Cafe\u0301') == normalize_text('CAFÉ') == 'café'
+assert normalize_text('Ａ') != normalize_text('A')
+for left, right in [('1.5', '15'), ('-1', '1'), ('1:2', '12'), ('10²', '102'), ('A—B', 'AB')]:
+    assert normalize_text(left) != normalize_text(right)
+    assert text_scores([left], [right])['Answer Set EM'] == 0
+assert text_scores(['  ALPHA  Beta '], ['alpha\t beta'])['Answer Set EM'] == 1
+assert answer_text({'text': 'text', 'label': 'label', 'canonical_id': 'Q30', 'id': 'id'}) == 'text'
+assert answer_text({'label': 'label', 'canonical_id': 'Q30'}) == 'label'
+assert answer_text({'text': '', 'label': 'fallback'}) == 'fallback'
+assert answer_text({'canonical_id': 'Q30', 'id': 'id'}) == 'Q30'
+assert answer_text({'id': 'fallback'}) == 'fallback'
+
+scores = text_scores(['Alpha', 'Beta'], ['BETA', 'alpha', 'Alpha', '  ', ''])
+assert scores['Answer Set F1'] == scores['Answer Set EM'] == 1
+assert scores['matches'] == ['alpha', 'beta'] and scores['prediction_count'] == scores['gold_count'] == 2
+assert text_scores(['Alpha', 'Beta'], ['Alpha'])['Answer Set F1'] == 2 / 3
+assert text_scores(['Alpha'], ['Alpha', 'Extra'])['Answer Set EM'] == 0
+assert text_scores(['Alpha'], ['', '---'])['Answer Set F1'] == 0
+assert text_scores(['---'], [])['Answer Set F1'] == text_scores(['---'], [])['Answer Set EM'] == 0
+assert text_scores([' '], [])['Answer Set F1'] == text_scores([' '], [])['Answer Set EM'] == 1
+assert text_scores(['Alpha'], ['Alpha!'])['Answer Set EM'] == 0
+for gold, prediction in [('United States', 'USA'), ('93 minutes', '5580 seconds'), ('1', '01'), ('1', 'one')]:
+    scores = text_scores([gold], [prediction])
+    assert scores['Answer Set F1'] == scores['Answer Set EM'] == 0
+scores = text_scores(['United States'], [{'label': 'Canada', 'canonical_id': 'Q30'}])
+assert scores['Answer Set F1'] == scores['Answer Set EM'] == 0
+assert text_scores(['United States'], [{'canonical_id': 'Q30'}])['Answer Set EM'] == 0
+
+assets = {
+    'gold': {'q': {'answer_items': [{'label': 'correct'}], 'relevant_record_ids': ['r1', 'r1', 'r2']}},
+    'samples': {'q': {'question': 'Example?'}},
+    'context': {'gold_version': 'check'}, 'citation_maps': {'q': {}},
+    'records': {rid: ('kb', {}) for rid in ('r1', 'r2', 'other')},
+}
+row = {'question_id': 'q', 'retrieved_record_ids': ['other', 'r1'],
+       'answers': ['correct'], 'answer_text': 'A complete answer.'}
+submissions, errors = validate_submissions([row], assets)
+assert not errors
+summary, results = evaluate(submissions, assets)
+result = results[0]
+assert result['Hit@5'] == result['Hit@10'] == 1 and result['MRR@100'] == .5
+assert result['Precision@5'] == 1 / 5 and result['Precision@10'] == 1 / 10
+assert result['Recall@5'] == result['Recall@10'] == .5
+assert result['Answer Set F1'] == result['Answer Set EM'] == 1
+assert result['Answer LLM'] is None and summary['metrics']['Answer LLM'] is None
+assert summary['status'] == 'scored' and summary['answer_llm_status'] == 'not_evaluated'
+assert summary['dataset_version'] == '1.0.0'
+assert summary['metrics']['Precision@5'] == 20 and summary['metrics']['Recall@10'] == 50
+assert 'pending_answer_pairs' not in summary
+
+later_ranking = ['noise' + str(i) for i in range(5)] + ['r1', 'r2']
+assets['records'].update({rid: ('kb', {}) for rid in later_ranking})
+submissions, errors = validate_submissions([{**row, 'retrieved_record_ids': later_ranking}], assets)
+assert not errors
+_, results = evaluate(submissions, assets)
+result = results[0]
+assert result['MRR@100'] == 1 / 6 and result['Hit@5'] == 0 and result['Hit@10'] == 1
+assert result['Precision@5'] == 0 and result['Precision@10'] == .2
+assert result['Recall@5'] == 0 and result['Recall@10'] == 1
+
+for status in ('failed', 'timeout', 'refused'):
+    _, results = evaluate({'q': {**row, 'status': status}}, assets)
+    result = results[0]
+    assert result['MRR@100'] == .5 and result['Hit@5'] == 1
+    assert result['Precision@5'] == .2 and result['Recall@5'] == .5
+    assert result['Answer Set F1'] == result['Answer Set EM'] == result['Answer LLM'] == 0
+for submissions in ({}, {'q': {'question_id': 'q', 'answers': []}}):
+    current_summary, results = evaluate(submissions, assets)
+    assert all(results[0][name] == 0 for name in summary['supported_metrics'] if name != 'Answer LLM')
+    assert results[0]['Answer LLM'] is None if submissions else results[0]['Answer LLM'] == 0
+    assert current_summary['answer_llm_status'] == ('not_evaluated' if submissions else 'scored')
+
+for answer_text_value in (None, 1, False, [], {}):
+    _, errors = validate_submissions([{**row, 'answer_text': answer_text_value}], assets)
+    assert errors and errors[0]['error'] == 'answer_text must be a string'
+for answers in ([False], [{'label': 3}], [{'canonical_id': 'invalid'}], [{'text': 'a', 'label': 'b'}]):
+    _, errors = validate_submissions([{**row, 'answers': answers}], assets)
+    assert errors
+for answers in ([], ['', '---'], [{'label': 'wrong', 'canonical_id': 'Q30'}]):
+    _, errors = validate_submissions([{**row, 'answers': answers}], assets)
+    assert not errors
+_, errors = validate_submissions([{**row, 'retrieved_record_ids': ['r1', 'r1']}], assets)
+assert errors and 'duplicate records' in errors[0]['error']
+citation = {'source_record_id': 'r2', 'selector': {'unit': 'statement'}}
+_, errors = validate_submissions([{**row, 'citations': [
+    {'source_record_id': 'r1', 'selector': {'unit': 'statement_target', 'target_index': 0}}]}], assets)
+assert errors
+submissions, errors = validate_submissions([{**row, 'citations': [citation]}], assets)
+assert not errors
+_, results = evaluate(submissions, assets)
+assert results[0]['unconfirmed_citation_keys'] == ['r2']
+_, errors = validate_submissions([{**row, 'status': 'failed', 'citations': [{**citation, 'selector': {'unit': 'statement', 'target_index': 99}}]}], assets)
+assert errors
+
+qa = {item['question_id']: item for item in map(json.loads, (ROOT / 'Data/qa_pairs.jsonl').read_text().splitlines())}
+units = {unit['ref']: {**unit, 'source_record_id': annotation['source_record_id']}
+         for annotation in map(json.loads, (ROOT / 'Data/evidence_annotations.jsonl').read_text().splitlines())
+         for unit in annotation['gold_units']}
+assert len(qa) == 500 and sum(len(sample['answers']) for sample in qa.values()) == 665
+full_assets = {'gold': {qid: {'answer_items': sample['answers'],
+                            'relevant_record_ids': sorted({units[ref]['source_record_id'] for ref in sample['evidence_refs']})}
+                        for qid, sample in qa.items()},
+               'samples': qa, 'context': {'gold_version': 'check'}, 'citation_maps': {qid: {} for qid in qa}, 'records': {}}
+perfect = {qid: {'question_id': qid, 'answers': list(reversed(sample['answers'])) + [sample['answers'][0]]}
+           for qid, sample in qa.items()}
+submissions, errors = validate_submissions(list(perfect.values()), full_assets)
+assert not errors
+full_summary, results = evaluate(submissions, full_assets)
+assert full_summary['questions'] == 500
+assert full_summary['metrics']['Answer Set F1'] == full_summary['metrics']['Answer Set EM'] == 100
+assert all(result['Answer Set F1'] == result['Answer Set EM'] == 1 for result in results)
+assert full_summary['metrics']['Answer LLM'] is None
+assert answer_scores('7435', ['5580 seconds'], full_assets)['Answer Set EM'] == 0
+
+def attempt(status, input_tokens, output_tokens, generation_seconds=None, **fields):
+    row = {'status': status, 'input_tokens': input_tokens, 'output_tokens': output_tokens, 'candidate_count': 1, **fields}
+    if generation_seconds is not None:
+        row['generation_seconds'] = generation_seconds
+    return row
+
+
+traces = [
+    {'question_id': '1', 'status': 'completed', 'attempts_complete': True,
+     'llm_attempts': [attempt('completed', 12, 8, 2.0, start_perf_s=0, end_perf_s=999),
+                      attempt('failed', None, None, 1000.0),
+                      attempt('completed', 6, 4, 3.0)]},
+    {'question_id': '2', 'status': 'completed', 'attempts_complete': True,
+     'llm_attempts': [attempt('completed', 2, 3, 4.0, start_perf_s=10.0, end_perf_s=999)]},
+    {'question_id': '3', 'status': 'failed', 'attempts_complete': True,
+     'llm_attempts': [attempt('completed', 9000, 9000, 9000.0)]},
+]
+original = deepcopy(traces)
+efficiency = summarize(traces, ['1', '2', '3'])
+assert efficiency['metrics']['LLM Tokens per Question'] == {'input_tokens': 10.0, 'output_tokens': 7.5, 'total_tokens': 17.5}
+assert efficiency['metrics']['LLM Calls per Question'] == 1.5
+assert efficiency['metrics']['LLM Generation Time per Question'] == 4.5
+assert efficiency['successful_questions'] == 2
+assert 'End-to-end Latency' not in efficiency['metrics']
+assert traces == original
+large_run = [{'question_id': str(i), 'status': 'completed', 'attempts_complete': True,
+              'llm_attempts': [attempt('completed', 12, 8, 2.0)]} if i < 400 else
+             {'question_id': str(i), 'status': 'failed'} for i in range(500)]
+large_summary = summarize(large_run, [str(i) for i in range(500)])
+assert large_summary['total_questions'] == 500 and large_summary['successful_questions'] == 400
+assert large_summary['metrics']['LLM Tokens per Question']['total_tokens'] == 20
+assert large_summary['metrics']['LLM Calls per Question'] == 1
+assert large_summary['metrics']['LLM Generation Time per Question'] == 2
+
+# Unknown failed consumption never affects successful-generation averages.
+failed_unknown = deepcopy(traces)
+failed_unknown[2]['llm_attempts'] = [attempt('timeout', None, None)]
+assert summarize(failed_unknown, ['1', '2', '3'])['metrics'] == efficiency['metrics']
+assert failed_unknown[0] == original[0]
+
+# Successful consumption is never replaced by zero when unobserved.
+unknown_success = deepcopy(traces)
+unknown_success[1]['llm_attempts'][0].update(input_tokens=None, output_tokens=None)
+unknown = summarize(unknown_success, ['1', '2', '3'])
+assert unknown['metrics']['LLM Tokens per Question'] == {'input_tokens': None, 'output_tokens': None, 'total_tokens': None}
+assert unknown['metrics']['LLM Calls per Question'] == 1.5
+assert unknown['metrics']['LLM Generation Time per Question'] == 4.5
+partial = deepcopy(unknown_success)
+partial[1]['llm_attempts'][0]['total_tokens'] = 5
+assert summarize(partial, ['1', '2', '3'])['metrics']['LLM Tokens per Question']['total_tokens'] == 17.5
+
+unknown_duration = deepcopy(traces)
+unknown_duration[1]['llm_attempts'][0]['generation_seconds'] = None
+assert summarize(unknown_duration, ['1', '2', '3'])['metrics']['LLM Generation Time per Question'] is None
+legacy_duration = deepcopy(traces)
+legacy_duration[1]['llm_attempts'][0].pop('generation_seconds')
+legacy_duration[1]['timing'] = {'active_seconds': 12345.0}
+assert summarize(legacy_duration, ['1', '2', '3'])['metrics']['LLM Generation Time per Question'] is None
+assert legacy_duration[1]['timing'] == {'active_seconds': 12345.0}
+incomplete_attempts = deepcopy(traces)
+incomplete_attempts[1]['attempts_complete'] = False
+unknown = summarize(incomplete_attempts, ['1', '2', '3'])
+assert all(value is None for value in unknown['metrics']['LLM Tokens per Question'].values())
+assert unknown['metrics']['LLM Calls per Question'] is unknown['metrics']['LLM Generation Time per Question'] is None
+zero_success = summarize(traces[2:], ['3'])
+assert zero_success['successful_questions'] == 0
+assert all(value is None for value in zero_success['metrics']['LLM Tokens per Question'].values())
+assert zero_success['metrics']['LLM Calls per Question'] is zero_success['metrics']['LLM Generation Time per Question'] is None
+
+for incomplete in (traces[:2], [{key: value for key, value in traces[0].items() if key != 'status'}, *traces[1:]]):
+    unknown = summarize(incomplete, ['1', '2', '3'])
+    assert all(value is None for value in unknown['metrics']['LLM Tokens per Question'].values())
+    assert unknown['metrics']['LLM Calls per Question'] is unknown['metrics']['LLM Generation Time per Question'] is None
+
+print('PASS: NFC text sets preserve punctuation/symbols; all 500 QA gold answers, retrieval/citation validation, and successful-generation efficiency accounting.')

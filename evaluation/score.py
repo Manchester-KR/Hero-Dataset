@@ -1,0 +1,345 @@
+"""Score retrieval hits and answers against the public QA and gold references."""
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+from answer_matcher import answer_text, normalize_text
+from kg_identity import validate_atomic_record
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+DEFAULT_DATA = ROOT / 'Data'
+DATASET_VERSION = '1.0.0'
+DATA_FORMAT_VERSION = '1.0.0'
+GOLD_VERSION = 'human-curated-final500-2026-11-25-atomic-kg-v1.0.0'
+VERSION = 'hero-quality-scorer-v10'
+METRICS = ('MRR@100', 'Hit@5', 'Hit@10', 'Precision@5', 'Precision@10',
+           'Recall@5', 'Recall@10', 'Answer Set F1', 'Answer Set EM', 'Answer LLM')
+UNAVAILABLE_METRICS = dict.fromkeys(
+    ('Sufficiency@5', 'Sufficiency@10', 'Grounded EM'),
+    'Not reported: the public gold references do not specify sufficient AND/OR proof combinations.')
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+def read_jsonl(path):
+    with path.open(encoding='utf-8') as stream:
+        return [json.loads(line) for line in stream if line.strip()]
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+
+def write_jsonl(path, rows):
+    path.write_text(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in rows), encoding='utf-8')
+
+
+def nonnegative_index(value):
+    return type(value) is int and value >= 0
+
+
+def resolve_citation(citation, records):
+    """Validate citation structure using public corpus only, without consulting gold."""
+    if not isinstance(citation, dict) or set(citation) != {'source_record_id', 'selector'}:
+        raise ValueError('citation requires exactly source_record_id and selector')
+    rid = citation['source_record_id']
+    if not isinstance(rid, str) or rid not in records:
+        raise ValueError('unknown citation source_record_id')
+    selector = citation['selector']
+    if not isinstance(selector, dict):
+        raise ValueError('selector must be an object')
+    source, parent = records[rid]
+    unit = selector.get('unit')
+    if source == 'kb' and unit == 'statement':
+        if set(selector) != {'unit'} or 'targets' in parent or 'multi_target' in parent:
+            raise ValueError('atomic KG citation requires only unit=statement')
+        return rid
+    if source == 'table' and unit == 'table_row':
+        if set(selector) - {'unit', 'row_index', 'whole_table'}:
+            raise ValueError('unknown table-row selector field')
+        index = selector.get('row_index')
+        if not nonnegative_index(index) or index >= len(parent['rows']):
+            raise ValueError('row_index outside table')
+        if 'whole_table' in selector and selector['whole_table'] is not False:
+            raise ValueError('table_row cannot select whole_table')
+        return rid + '#row=' + str(index)
+    if source == 'table' and unit == 'whole_table':
+        if set(selector) - {'unit', 'whole_table'} or selector.get('whole_table', True) is not True:
+            raise ValueError('invalid whole-table selector')
+        return rid + '#table=all'
+    if source == 'info' and unit == 'infobox_field':
+        if set(selector) - {'unit', 'field', 'field_occurrence', 'row_index'}:
+            raise ValueError('unknown InfoBox selector field')
+        field, occurrence = selector.get('field'), selector.get('field_occurrence')
+        if not isinstance(field, str) or not nonnegative_index(occurrence):
+            raise ValueError('InfoBox requires field and field_occurrence')
+        rows = [row for row in parent['rows'] if row.get('field') == field]
+        if occurrence >= len(rows):
+            raise ValueError('InfoBox field occurrence does not exist')
+        if 'row_index' in selector and (not nonnegative_index(selector['row_index']) or
+                                      selector['row_index'] != rows[occurrence]['row_idx']):
+            raise ValueError('row_index conflicts with InfoBox field occurrence')
+        # A JSON key avoids ambiguity from punctuation in field names.
+        return canonical([rid, field, occurrence])
+    if source == 'info' and unit == 'infobox_row':
+        if set(selector) != {'unit', 'row_index'}:
+            raise ValueError('InfoBox row requires only unit and row_index')
+        index = selector['row_index']
+        if not nonnegative_index(index) or index >= len(parent['rows']):
+            raise ValueError('row_index outside InfoBox')
+        row = parent['rows'][index]
+        if row.get('row_type') != 'image_caption' or row.get('field'):
+            raise ValueError('infobox_row must select an image caption without a field')
+        return rid + '#row=' + str(index)
+    raise ValueError('selector unit does not match the source type')
+
+
+def load_assets(data_dir=DEFAULT_DATA):
+    """Load the self-contained published QA, complete corpus and scoring gold."""
+    data_dir = Path(data_dir).resolve()
+    annotations_path = data_dir / 'evidence_annotations.jsonl'
+    qa_path = data_dir / 'qa_pairs.jsonl'
+    qa_rows = read_jsonl(qa_path)
+    if any(not isinstance(sample, dict) or not isinstance(sample.get('question_id'), str)
+           or not sample['question_id'] for sample in qa_rows):
+        raise ValueError('QA requires nonempty string question IDs')
+    samples = {sample['question_id']: sample for sample in qa_rows}
+    if len(samples) != len(qa_rows) or len(samples) != 500:
+        raise ValueError('expected 500 unique QA questions')
+    records = {}
+    corpus_files = {'kb': ('data_repository/kg.jsonl', 'record_uid'),
+                    'table': ('data_repository/tables.jsonl', 'evidence_id'),
+                    'info': ('data_repository/infoboxes.jsonl', 'evidence_id')}
+    for source, (relative, id_key) in corpus_files.items():
+        path = data_dir / relative
+        parents = read_jsonl(path)
+        if not parents:
+            raise ValueError('empty complete corpus file: ' + relative)
+        for parent in parents:
+            rid = parent.get(id_key) if isinstance(parent, dict) else None
+            if not isinstance(rid, str) or not rid or rid in records or parent.get('source') != source:
+                raise ValueError('invalid, duplicate or mismatched source record ID')
+            if source == 'kb':
+                validate_atomic_record(parent)
+            records[rid] = (source, parent)
+    units, annotated = {}, set()
+    with annotations_path.open(encoding='utf-8') as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            annotation = json.loads(line)
+            if (not isinstance(annotation, dict) or set(annotation) != {
+                    'source_record_id', 'source_type', 'repository_file', 'upstream', 'collection', 'gold_units'}):
+                raise ValueError('invalid evidence annotation fields')
+            rid = annotation['source_record_id']
+            if not isinstance(rid, str) or rid not in records or rid in annotated:
+                raise ValueError('unknown or duplicate annotated source_record_id')
+            source = records[rid][0]
+            if (annotation['source_type'] != source or annotation['repository_file'] != corpus_files[source][0]
+                    or not isinstance(annotation['upstream'], dict)):
+                raise ValueError('annotation source or provenance mismatch: ' + rid)
+            collection, gold_units = annotation['collection'], annotation['gold_units']
+            if (collection not in ('golden_evidence', 'distractor_1', 'distractor_2', 'distractor_3')
+                    or not isinstance(gold_units, list) or bool(gold_units) != (collection == 'golden_evidence')):
+                raise ValueError('annotation collection conflicts with gold_units: ' + rid)
+            for unit in gold_units:
+                if (not isinstance(unit, dict) or set(unit) != {'ref', 'selector'}
+                        or not isinstance(unit['ref'], str) or not unit['ref'] or unit['ref'] in units):
+                    raise ValueError('invalid or duplicate annotated evidence ref')
+                if source == 'kb' and (unit['ref'] != rid or unit['selector'] != {'unit': 'statement'}):
+                    raise ValueError('KG gold ref must be the atomic record ID with unit=statement')
+                units[unit['ref']] = {**unit, 'source_record_id': rid}
+            annotated.add(rid)
+    if annotated != records.keys():
+        raise ValueError('evidence annotations must cover every complete corpus record')
+    gold, used_refs = {}, set()
+    for qid, sample in samples.items():
+        refs = sample.get('evidence_refs')
+        if (not isinstance(refs, list) or not refs or any(not isinstance(ref, str) or ref not in units for ref in refs)
+                or len(refs) != len(set(refs))):
+            raise ValueError('QA requires unique, known evidence_refs: ' + qid)
+        gold[qid] = {'question_id': qid, 'evidence': [units[ref] for ref in refs]}
+        used_refs.update(refs)
+    if used_refs != units.keys():
+        raise ValueError('annotated gold units must be referenced by QA')
+    citation_maps = {}
+    for qid, row in gold.items():
+        sample = samples[qid]
+        if not isinstance(sample.get('question'), str) or not sample['question'].strip() or not sample.get('answers'):
+            raise ValueError('QA requires a question and nonempty answers: ' + qid)
+        if not isinstance(sample['answers'], list):
+            raise ValueError('QA answers must be a nonempty array: ' + qid)
+        items = []
+        for index, answer in enumerate(sample['answers']):
+            if (not isinstance(answer, dict) or set(answer) != {'id', 'label'} or
+                    not all(isinstance(value, str) for value in answer.values()) or not answer['label'].strip()):
+                raise ValueError('QA answers require string id and nonempty label: ' + qid)
+            items.append({'gold_item_id': qid + '::answer::' + str(index),
+                          'canonical_id': answer['id'] if re.fullmatch(r'Q[1-9]\d*', answer['id']) else None,
+                          'label': answer['label']})
+        mapping = {}
+        for evidence in row['evidence']:
+            key = resolve_citation({k: evidence[k] for k in ('source_record_id', 'selector')}, records)
+            mapping.setdefault(key, set()).add(evidence['ref'])
+        citation_maps[qid] = mapping
+        row['answer_items'] = items
+        row['relevant_record_ids'] = sorted({e['source_record_id'] for e in row['evidence']})
+    fingerprints = {}
+    for relative in ('qa_pairs.jsonl', 'evidence_annotations.jsonl',
+                     *(relative for relative, _ in corpus_files.values())):
+        with (data_dir / relative).open('rb') as stream:
+            fingerprints[relative] = hashlib.file_digest(stream, 'sha256').hexdigest()
+    context = {
+        'evaluator_version': VERSION, 'gold_version': GOLD_VERSION,
+        'dataset_version': DATASET_VERSION, 'data_format_version': DATA_FORMAT_VERSION,
+        'retrieval_units': {'kb': 'complete_statement', 'table': 'complete_table', 'info': 'complete_infobox'},
+        'answer_matching_version': 'normalized_text_v2',
+        'answer_normalization': 'NFC, casefold, collapse whitespace, trim; preserve all punctuation and symbols',
+        'data_fingerprint': hashlib.sha256(canonical(fingerprints).encode('utf-8')).hexdigest(),
+    }
+    return {'gold': gold, 'samples': samples, 'records': records,
+            'citation_maps': citation_maps, 'context': context}
+
+
+def validate_submissions(rows, assets):
+    submissions, errors = {}, []
+    for line, row in enumerate(rows, start=1):
+        try:
+            if not isinstance(row, dict) or set(row) - {'question_id', 'status', 'retrieved_record_ids', 'answers', 'answer_text', 'citations'}:
+                raise ValueError('unknown submission fields or non-object row')
+            qid = row.get('question_id')
+            if not isinstance(qid, str) or qid not in assets['gold']:
+                raise ValueError('unknown question_id; use a string ID')
+            if qid in submissions:
+                raise ValueError('duplicate question_id')
+            submissions[qid] = row
+            if row.get('status', 'completed') not in {'completed', 'failed', 'timeout', 'refused'}:
+                raise ValueError('unknown status')
+            if 'answer_text' in row and not isinstance(row['answer_text'], str):
+                raise ValueError('answer_text must be a string')
+            ranking = row.get('retrieved_record_ids', [])
+            if not isinstance(ranking, list) or len(ranking) > 100:
+                raise ValueError('retrieved_record_ids must be a list of at most 100 IDs')
+            if any(not isinstance(r, str) or r not in assets['records'] for r in ranking):
+                raise ValueError('ranking contains an unknown source_record_id')
+            if len(set(ranking)) != len(ranking):
+                raise ValueError('ranking contains duplicate records; ranks were not changed')
+            answers = row.get('answers', [])
+            if not isinstance(answers, list):
+                raise ValueError('answers must be an array of independent answer items')
+            for answer in answers:
+                if not isinstance(answer, (str, dict)):
+                    raise ValueError('answer must be text or an object with a label/canonical ID')
+                if isinstance(answer, dict) and (set(answer) - {'label', 'text', 'id', 'canonical_id'} or
+                        any(not isinstance(v, str) for v in answer.values())):
+                    raise ValueError('answer object has unknown fields or non-string values')
+                if isinstance(answer, dict):
+                    cid = answer.get('canonical_id')
+                    if cid and not re.fullmatch(r'Q[1-9]\d*', cid):
+                        raise ValueError('canonical_id must be a Wikidata QID')
+                    if cid and re.fullmatch(r'Q[1-9]\d*', answer.get('id', '')) and answer['id'] != cid:
+                        raise ValueError('answer has conflicting entity IDs')
+                    if 'text' in answer and 'label' in answer and answer['text'] != answer['label']:
+                        raise ValueError('answer has conflicting text and label fields')
+            citations = row.get('citations', [])
+            if not isinstance(citations, list):
+                raise ValueError('citations must be an array')
+            for citation in citations:
+                resolve_citation(citation, assets['records'])
+        except (ValueError, TypeError, KeyError) as exc:
+            errors.append({'line': line, 'question_id': row.get('question_id') if isinstance(row, dict) else None,
+                           'error': str(exc)})
+    return submissions, errors
+
+
+def answer_scores(qid, answers, assets):
+    predicted = {normalize_text(answer_text(answer)) for answer in answers} - {''}
+    gold = {normalize_text(item['label']) for item in assets['gold'][qid]['answer_items']} - {''}
+    matches = predicted & gold
+    n, g, m = len(predicted), len(gold), len(matches)
+    return {'Answer Set F1': 2 * m / (n + g) if n + g else 1,
+            'Answer Set EM': int(predicted == gold), 'matches': sorted(matches),
+            'prediction_count': n, 'gold_count': g}
+
+
+def evaluate(submissions, assets):
+    results = []
+    for qid, gold in assets['gold'].items():
+        row = submissions.get(qid)
+        status = row.get('status', 'completed') if row is not None else 'missing'
+        result = {'question_id': qid, 'status': status, **{metric: 0 for metric in METRICS}}
+        ranking = row.get('retrieved_record_ids', []) if row is not None else []
+        positives = set(gold['relevant_record_ids'])
+        for k in (5, 10):
+            hits = len(set(ranking[:k]) & positives)
+            result['Hit@' + str(k)] = int(bool(hits))
+            result['Precision@' + str(k)] = hits / k
+            result['Recall@' + str(k)] = hits / len(positives)
+        result['MRR@100'] = next((1 / i for i, rid in enumerate(ranking[:100], start=1)
+                                 if rid in positives), 0)
+        if status == 'completed':
+            result['Answer LLM'] = None
+            result.update(answer_scores(qid, row.get('answers', []), assets))
+            selected_keys = {resolve_citation(c, assets['records'])
+                             for c in row.get('citations', [])}
+            result['unconfirmed_citation_keys'] = sorted(selected_keys - set(assets['citation_maps'][qid]))
+        results.append(result)
+    metrics = {}
+    for name in METRICS:
+        values = [row[name] for row in results]
+        metrics[name] = None if any(value is None for value in values) else 100 * sum(values) / len(results)
+    summary = {'status': 'scored', 'questions': len(results),
+               'answer_llm_status': 'not_evaluated' if any(row['Answer LLM'] is None for row in results) else 'scored',
+               'received_questions': len(submissions),
+               'missing_questions': sum(row['status'] == 'missing' for row in results),
+               'unsuccessful_questions': sum(row['status'] in {'failed', 'timeout', 'refused'} for row in results),
+               'unit': 'percent', 'metrics': metrics,
+               'supported_metrics': list(METRICS), 'unavailable_metrics': UNAVAILABLE_METRICS,
+               'dataset_version': DATASET_VERSION,
+               'gold_version': assets['context']['gold_version'], 'evaluator_version': VERSION,
+               'scope': 'Fixed confirmed gold; unregistered valid evidence requires versioned review.',
+               'efficiency': 'Not computed here; record actual baseline request and wall-clock logs separately.'}
+    return summary, results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--predictions', type=Path, required=True)
+    parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--data-dir', type=Path, default=DEFAULT_DATA)
+    args = parser.parse_args()
+    if args.output_dir.exists() and any(args.output_dir.iterdir()):
+        parser.error('output directory is nonempty; use a new directory to preserve previous runs')
+    try:
+        assets = load_assets(args.data_dir)
+        rows = read_jsonl(args.predictions)
+        submissions, errors = validate_submissions(rows, assets)
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        if errors:
+            write_json(args.output_dir / 'validation_errors.json', errors)
+            print('Submission rejected; see validation_errors.json. No ranks were changed.', file=sys.stderr)
+            return 2
+        summary, results = evaluate(submissions, assets)
+        write_json(args.output_dir / 'run_manifest.json', {**assets['context'],
+                   'predictions': str(args.predictions.resolve())})
+        write_json(args.output_dir / 'summary.json', summary)
+        write_jsonl(args.output_dir / 'per_question.jsonl', results)
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        print('Cannot score: ' + str(exc), file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

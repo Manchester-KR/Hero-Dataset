@@ -1,0 +1,172 @@
+"""Offline checks for strict scoring and interchangeable complete-answer judges."""
+import asyncio
+from contextlib import redirect_stdout
+from copy import deepcopy
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/NavReg/src')]
+import answer_llm
+import judge
+import run
+import score
+from navreg import __main__ as navreg_main
+
+assets = {'context': {'gold_version': score.GOLD_VERSION, 'evaluator_version': score.VERSION},
+          'gold': {'9': {'answer_items': [{'label': 'United States'}], 'relevant_record_ids': ['r']},
+                   '7435': {'answer_items': [{'label': '93 minutes'}], 'relevant_record_ids': ['r']}},
+          'samples': {'9': {'question': 'Which country?', 'answers': [{'id': 'Q30', 'label': 'United States'}]},
+                      '7435': {'question': 'How long?', 'answers': [{'id': '', 'label': '93 minutes'}]}},
+          'records': {'r': ('kb', {})}, 'citation_maps': {'9': {}, '7435': {}}}
+rows = [{'question_id': '9', 'answers': ['USA'], 'answer_text': 'The United States.', 'retrieved_record_ids': ['r']},
+        {'question_id': '7435', 'answers': ['5580 seconds'], 'answer_text': '5580 seconds', 'retrieved_record_ids': []}]
+
+
+async def check():
+    with tempfile.TemporaryDirectory(prefix='hero-strict-evaluation-check-') as directory:
+        directory = Path(directory)
+        predictions = directory / 'predictions.jsonl'
+        predictions.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+        # Removed answer-pair caches must never affect the strict text scores.
+        (directory / 'judge_cache.json').write_text('obsolete invalid cache')
+        with patch.object(run, 'load_assets', return_value=assets), patch.object(judge, 'make_generator') as make:
+            result = await run.evaluate_predictions(predictions, directory / 'offline')
+            assert result['metrics']['Answer Set F1'] == result['metrics']['Answer Set EM'] == 0
+            assert result['metrics']['Recall@5'] == result['metrics']['MRR@100'] == 50
+            assert result['metrics']['Answer LLM'] is None
+            assert result['answer_llm_status'] == 'not_evaluated' and result['status'] == 'scored'
+            make.assert_not_called()
+        assert not any((directory / 'offline' / name).exists() for name in
+                       ['pending_answer_pairs.jsonl', 'judgments.template.json', 'judgments.used.json'])
+        assert 'judge_config' not in json.loads((directory / 'offline/run_manifest.json').read_text())
+        judged = {'metric': 100, 'pending_questions': 0, 'context': {'backend': 'api'},
+                  'per_question': {qid: {'score': 1, 'decision': 'equivalent'} for qid in assets['gold']}}
+        api_config = directory / 'api.json'
+        api_config.write_text('{}')
+        with patch.object(run, 'load_assets', return_value=assets), patch.object(answer_llm, 'evaluate_answer_llm', new_callable=AsyncMock, return_value=judged) as judge_call:
+            result = await run.evaluate_predictions(predictions, directory / 'api', answer_llm=True,
+                                                     answer_llm_backend='api', answer_llm_runtime=api_config)
+            assert result['metrics']['Answer LLM'] == 100
+            assert result['metrics']['Answer Set F1'] == result['metrics']['Answer Set EM'] == 0
+            assert judge_call.call_args.kwargs['backend'] == 'api'
+            assert judge_call.call_args.kwargs['runtime_path'] == api_config
+            assert judge_call.call_args.kwargs['execute'] is True
+            (directory / 'run_manifest.json').write_text(json.dumps({'question_order': [str(i) for i in range(500)],
+                'scope': 'full', 'config': {'paths': {'data_root': 'fixture'}}}))
+            (directory / 'trace.jsonl').write_text('')
+            with patch.object(sys, 'argv', ['run.py', '--run-dir', str(directory), '--answer-llm',
+                                            '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]), redirect_stdout(io.StringIO()):
+                assert await run.main_async() == 0
+            assert judge_call.call_args.kwargs['backend'] == 'api'
+        pending = deepcopy(judged)
+        pending.update(metric=None, pending_questions=1)
+        pending['per_question']['9'] = {'score': None, 'decision': 'pending'}
+        with patch.object(run, 'load_assets', return_value=assets), patch.object(answer_llm, 'evaluate_answer_llm', new_callable=AsyncMock, return_value=pending), patch.object(sys, 'argv', ['run.py', '--run-dir', str(directory), '--answer-llm']), redirect_stdout(io.StringIO()):
+            assert await run.main_async() == 3
+        final = json.loads((directory / 'metrics/summary.json').read_text())
+        assert final['status'] == 'pending_answer_llm' and final['metrics']['Answer Set EM'] == 0
+        with patch.object(navreg_main, 'load_config', return_value={'generation': {}, 'runtime_config': 'runtime.yml'}), patch.dict(sys.modules, {'navreg.runner': SimpleNamespace(run_experiment=AsyncMock(return_value=directory))}), patch.object(run, 'evaluate_run', new_callable=AsyncMock, return_value={'status': 'scored'}) as evaluate_run, redirect_stdout(io.StringIO()):
+            assert await asyncio.to_thread(navreg_main.main, ['run', '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]) == 0
+            assert evaluate_run.call_args.kwargs['answer_llm_backend'] == 'api'
+            assert evaluate_run.call_args.kwargs['answer_llm_runtime'] == api_config
+            assert evaluate_run.call_args.kwargs['answer_llm'] is True
+        print('PASS: strict F1/EM stay numeric and independent of model judgments; standalone/run/baseline route local or API only to Answer LLM.')
+
+
+async def check_generation_trace():
+    from navreg import runner
+
+    class Clock:
+        now = 0.0
+        def read(self):
+            return self.now
+        def advance(self, seconds):
+            self.now += seconds
+
+    clock = Clock()
+    class LoggedJournal(runner.Journal):
+        def append(self, event):
+            super().append(event)
+            clock.advance(100)  # Disk logging must not enter generation time.
+
+    class Generator:
+        identity = {'model': 'fixture', 'revision': 'fixed', 'version': 'fixture'}
+        last_usage = {}
+        calls = 0
+        def prepare(self, messages):
+            clock.advance(10)
+            return [1, 2, 3]
+        async def generate(self, prepared, seed, request_id):
+            self.calls += 1
+            if request_id.endswith('/1/0'):
+                clock.advance(7)
+                raise runner.GenerationError('temporary', retryable=True,
+                    usage={'input_tokens': 10, 'output_tokens': 3, 'total_tokens': 13})
+            clock.advance(2)
+            return {'status': 'completed', 'final_response_text': (
+                '{"answers":["correct"],"citations":["E1"]}' if '/1/' in request_id else 'invalid JSON'),
+                'usage': {'input_tokens': 20, 'output_tokens': 5, 'total_tokens': 25}, 'metadata': {}}
+
+    def retrieve(*args):
+        clock.advance(30)
+        return {'retrieved_record_ids': ['r'], 'context_record_ids': ['r'], 'top_chunks': []}
+    def context(*args):
+        clock.advance(20)
+        return 'evidence', {'E1': {'source_record_id': 'r', 'selector': {}}}
+    def messages(*args, **kwargs):
+        clock.advance(15)
+        return []
+    original_parse = runner.parse_answer
+    def parse(*args):
+        clock.advance(25)
+        return original_parse(*args)
+    async def sleep(_):
+        clock.advance(50)
+
+    config = {'execution': {'run_seed': 0}, 'retrieval': {'chunk_k': 5},
+              'generation': {'backend': 'huggingface', 'retries': 1, 'retry_delay_seconds': 5,
+                             'request_timeout_seconds': 1}, 'prompt_dir': 'fixture'}
+    with tempfile.TemporaryDirectory(prefix='hero-generation-trace-check-') as directory:
+        directory = Path(directory)
+        (directory / 'logs').mkdir()
+        journal = LoggedJournal(directory / 'logs/attempts.jsonl')
+        generator = Generator()
+        with patch.object(runner, 'retrieve', side_effect=retrieve), patch.object(runner, 'build_context', side_effect=context), patch.object(runner, 'build_messages', side_effect=messages), patch.object(runner, 'parse_answer', side_effect=parse), patch.object(runner.time, 'perf_counter', side_effect=clock.read), patch.object(runner.asyncio, 'sleep', side_effect=sleep), redirect_stdout(io.StringIO()):
+            await runner.run_questions(config, [('1', 'question'), ('2', 'question')], directory,
+                                       journal, None, None, None, generator, 'fixture')
+        traces = [json.loads(line) for line in (directory / 'trace.jsonl').read_text().splitlines()]
+        assert [row['status'] for row in traces] == ['completed', 'failed']
+        assert all(row['trace_version'] == 'navreg-trace-v2' and 'timing' not in row for row in traces)
+        assert [attempt['generation_seconds'] for attempt in traces[0]['llm_attempts']] == [7, 2]
+        assert traces[0]['llm_attempts'][0]['input_tokens'] == 10
+        assert traces[0]['llm_attempts'][0]['output_tokens'] == 3
+        assert traces[1]['llm_attempts'][0]['status'] == 'completed'
+        result = run.summarize(traces, ['1', '2'])
+        assert result['successful_questions'] == 1 and result['failed_questions'] == 1
+        assert result['metrics']['LLM Calls per Question'] == 1
+        assert result['metrics']['LLM Generation Time per Question'] == 2
+        assert result['metrics']['LLM Tokens per Question'] == {'input_tokens': 20, 'output_tokens': 5, 'total_tokens': 25}
+        events = [json.loads(line) for line in (directory / 'logs/attempts.jsonl').read_text().splitlines()]
+        def all_keys(value):
+            if isinstance(value, dict):
+                return set(value) | set().union(*(all_keys(item) for item in value.values()), set())
+            if isinstance(value, list):
+                return set().union(*(all_keys(item) for item in value), set())
+            return set()
+        assert not all_keys(events) & {'elapsed_seconds', 'timing', 'seconds', 'start_perf_s', 'end_perf_s', 'startup_seconds', 'retry_wait_seconds'}
+        calls = generator.calls
+        restored = runner.Journal(directory / 'logs/attempts.jsonl')
+        await runner.run_questions(config, [('1', 'question'), ('2', 'question')], directory,
+                                   restored, None, None, None, generator, 'fixture')
+        assert generator.calls == calls
+        print('PASS: generation timing excludes retrieval/preparation/logging/retry waits; failed raw calls remain logged and final-failed questions are excluded; resume skips committed questions.')
+
+
+asyncio.run(check())
+asyncio.run(check_generation_trace())

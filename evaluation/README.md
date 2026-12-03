@@ -1,0 +1,151 @@
+# Hero Dataset evaluation
+
+The evaluator loads [Hero Dataset v1.0.0](https://zenodo.org/records/24781138), the initial release published on 3 December 2026: 500 questions and 665 answer items, with one complete qualified statement per KG record. Install the complete release using the [data instructions](../Data/README.md). Questions, answers, and question-specific `evidence_refs` are in `Data/qa_pairs.jsonl`. `Data/evidence_annotations.jsonl` joins those references to precise `gold_units`, provenance, and global collection labels. Corpus files are `Data/data_repository/kg.jsonl`, `tables.jsonl`, and `infoboxes.jsonl`.
+
+KG evidence uses content-derived `kg:sha256:…` IDs and the selector `{"unit":"statement"}`. Tables and infoboxes use complete record IDs and fine selectors. Collection labels do not determine question-specific relevance. Keep QA, annotations, corpus files, and predictions bound to the same complete dataset.
+
+The Gold binding is `human-curated-final500-2026-11-25-atomic-kg-v1.0.0`. Use a metrics parent directory such as `outputs/v1_0-evaluation/metrics`; the Answer LLM cache is stored beside `metrics/` and bound to the dataset and judge configuration. Baseline inference was not run for this release, and no benchmark scores are published. Without `--answer-llm`, retrieval and F1/EM are computed without model calls; Answer LLM remains unevaluated.
+
+## Files and commands
+
+| File | Purpose |
+| --- | --- |
+| `score.py` | Offline input validation and retrieval/answer-set scoring |
+| `answer_matcher.py` | Strict answer-text extraction and normalization |
+| `run.py` | Evaluation CLI and optional Answer LLM orchestration |
+| `answer_llm.py`, `judge.py`, `answer_llm_prompt.txt` | Complete-answer judge, local/API backends, and reusable cache |
+| `summarize.py` | Per-run efficiency accounting |
+
+Run from the repository root. A new metrics output directory must be absent or empty:
+
+```bash
+bash scripts/evaluate.sh \
+  --predictions /path/to/predictions.jsonl \
+  --output-dir outputs/runs/my-evaluation/metrics
+```
+
+This computes retrieval and strict answer-set scores without model calls. To add Answer LLM using the existing local Qwen checkpoint and runtime budgets:
+
+```bash
+bash scripts/evaluate.sh \
+  --predictions /path/to/predictions.jsonl \
+  --output-dir outputs/runs/my-evaluation/metrics \
+  --answer-llm --answer-llm-backend local \
+  --answer-llm-config configs/runtime.yml
+```
+
+The default judge backend is `local`. For an API judge, create an API configuration JSON; it contains the environment variable name, never the key:
+
+```json
+{
+  "protocol": "openai_responses",
+  "model_id": "your-model-id",
+  "base_url": "https://api.openai.com/v1",
+  "api_key_env": "OPENAI_API_KEY",
+  "max_output_tokens": 1024
+}
+```
+
+For native Claude, use `"protocol": "anthropic_messages"`, `"base_url": "https://api.anthropic.com/v1"`, your chosen Claude model ID, and `"api_key_env": "ANTHROPIC_API_KEY"`. Set the named environment variable before running. `max_output_tokens` is optional and defaults to 1024.
+
+```bash
+bash scripts/evaluate.sh \
+  --predictions /path/to/predictions.jsonl \
+  --output-dir outputs/runs/my-api-evaluation/metrics \
+  --answer-llm --answer-llm-backend api \
+  --answer-llm-config /path/to/answer-llm-api.json
+```
+
+Use `--run-dir /path/to/run` instead of `--predictions`/`--output-dir` to evaluate an existing baseline run; the same judge options apply. `--data-dir` selects a corpus location for standalone predictions. Full baseline runs automatically use local Qwen for Answer LLM unless `--skip-judge` is set; baseline commands also accept `--answer-llm-backend` and `--answer-llm-config`. Debug subsets report efficiency and skip full-500 quality scoring.
+
+## Inputs
+
+JSONL contains one question per line. IDs must be strings; omitted `status` defaults to `completed`, and omitted arrays default to empty.
+
+```json
+{"question_id":"9","status":"completed","retrieved_record_ids":["kg:sha256:a622d12347e7c8f9352a9e45bf9263df69727dd3a54d4bc63a42bdf325f71c22"],"answers":["English"],"citations":[{"source_record_id":"kg:sha256:a622d12347e7c8f9352a9e45bf9263df69727dd3a54d4bc63a42bdf325f71c22","selector":{"unit":"statement"}}]}
+```
+
+This example cites the released original-language statement for Encanto. A complete submission still contains all 500 questions.
+
+- `retrieved_record_ids`: up to 100 unique corpus IDs in ranked order. Use atomic KG `record_uid` and complete table/infobox `evidence_id`, retaining suffixes such as `@occ`. Invalid IDs or duplicate ranks reject the submission; ranks are not repaired.
+- `answers`: independent answer texts, supplied as strings or answer objects. F1/EM compare their text with QA gold labels; IDs do not establish aliases.
+- `answer_text`: optional complete final answer string for Answer LLM. If absent, the evaluator renders `answers`. It does not change F1/EM. Do not include reasoning text.
+- `citations`: source IDs with valid fine-grained selectors, without a count limit. They need not occur in the ranking and are checked as diagnostics.
+- `status`: `completed`, `failed`, `timeout`, or `refused`. Non-completed and missing predictions receive zero on answer metrics. Retrieval still scores any retained legal ranking independently of generation status; missing or empty rankings score zero.
+
+Failures must remain structurally valid. The baseline retains legal rankings and writes empty answer/citation arrays on failure.
+
+Selectors use zero-based positions:
+
+| Source | Selector |
+| --- | --- |
+| KG | `{"unit":"statement"}`; the source ID already identifies the complete statement |
+| Table row | `{"unit":"table_row","row_index":2}` |
+| Whole table | `{"unit":"whole_table"}` |
+| Infobox field | `{"unit":"infobox_field","field":"Language","field_occurrence":0}`; optional `row_index` must agree |
+| Image-caption row | `{"unit":"infobox_row","row_index":0}`, indexed in stored `rows` |
+
+A whole-table citation is structurally legal for any corpus table, but a method may return it only when the complete table was visible; retain that context in traces. Legal references outside this question's registered Gold appear in `unconfirmed_citation_keys`, without an extra penalty or an automatic false-evidence judgment. Row, table, field, and caption selectors remain distinct.
+
+## Quality metrics
+
+All ten columns are computed per question, macro-averaged over the fixed 500 questions, and multiplied by 100. Gold retrieval records are each question's deduplicated `source_record_id` values: atomic statements for KG, complete parents for tables and infoboxes.
+
+| Family | Columns | Per-question definition |
+| --- | --- | --- |
+| Precision | `Precision@5`, `Precision@10` | Gold records among the top K records divided by K; unfilled ranks contribute zero |
+| Recall | `Recall@5`, `Recall@10` | Gold records among the top K records divided by this question's Gold-record count |
+| Hit | `Hit@5`, `Hit@10` | 1 if any top-K record is Gold; otherwise 0 |
+| MRR | `MRR@100` | Reciprocal rank of the first Gold record within 100; otherwise 0 |
+| Answer Set F1 | `Answer Set F1` | `2 * overlap / (predicted_count + gold_count)` for normalized text sets |
+| Answer Set EM | `Answer Set EM` | 1 when normalized predicted/gold text sets are equal; otherwise 0 |
+| Answer LLM | `Answer LLM` | Complete predicted answer equivalent to all gold answer labels: 1; different: 0 |
+
+Useful-evidence labels are not guaranteed exhaustive: unregistered sources can still be valid. Precision/Recall measure agreement with registered records, not proof completeness. Retrieving a table/infobox parent does not establish that all of its units support the answer. Canonical KG content is disjoint across collections, but qualifier variants or semantically equivalent facts can still support an answer. The schema does not specify required proof combinations, so Sufficiency and Grounded EM remain unavailable; retrieving or citing every Gold unit is not a substitute.
+
+### Strict F1/EM normalization
+
+Matching version `normalized_text_v2` applies Unicode NFC, casefold, whitespace collapse, and trimming to each answer text. All punctuation and symbols are preserved. Compare sets: answer order and duplicate normalized texts do not matter, and normalized-empty items are ignored.
+
+There is no alias lookup, ID matching, numeric/date parsing, or unit conversion. Punctuation differences remain literal: `1.5` differs from `15`, `-1` from `1`, and `10²` from `102`. `93 minutes` and `5580 seconds` also differ.
+
+### Answer LLM
+
+This is the only model-based metric. The selected local Qwen or API model receives the question, the complete prediction text, and all QA gold answer labels. It returns only raw `equivalent` or `different`, without JSON or a reason. Missing/extra answers and semantic uncertainty produce `different` (0). The judge does not retrieve evidence or assign grounding credit.
+
+The local judge reuses the method’s `non_thinking` sampling profile: `enable_thinking=false`, `do_sample=true`, temperature 0.7, top-p 0.8, top-k 20, min-p 0, presence penalty 1.5, and repetition penalty 1.0. Seed is fixed to 0; judge output is capped at 16 tokens, within the runtime budgets. Sampling settings are bound to the decision cache; changing them requires a fresh cache context.
+
+Operational errors, timeouts, and invalid output remain pending with `null` scores; inability to run a judge is not an incorrect answer. If a completed question remains unresolved, aggregate Answer LLM is `null`; retrieval and F1/EM remain available. Missing or failed method predictions still contribute zero in the full denominator.
+
+Cache context binds the question, prediction, gold, prompt/version, backend, model, and runtime configuration. Different contexts cannot reuse decisions. Compare Answer LLM results only with the same judge configuration; a GPT, Claude, or Qwen score is not interchangeable with another judge's score. Only judge context and binary decisions are cached; judge calls, tokens, time, and cost statistics are not logged.
+
+## Outputs and self-checks
+
+- `summary.json`: ten quality columns, missing/failed counts, `answer_llm_status`, and `pending_answer_llm_questions`.
+- `per_question.jsonl`: all 500 results, normalized answer counts, and unconfirmed citation keys.
+- `run_manifest.json`: input/data/evaluator bindings and `answer_llm_context` when judging runs.
+- `validation_errors.json`: rejected submission locations/reasons; no official score is produced.
+- `answer_llm_cache.json`: reusable judge decisions in the metrics directory's parent.
+
+Without requested judging, unresolved Answer LLM is `not_evaluated`; a requested but unresolved judge reports `pending` and overall `pending_answer_llm`. Exit codes: 0 for completed scoring, 2 for input/data/configuration errors, 3 for pending Answer LLM.
+
+Run the local self-checks without model inference:
+
+```bash
+conda run --no-capture-output -n Hero python -B evaluation/check_metrics.py
+conda run --no-capture-output -n Hero python -B evaluation/check_answer_llm.py
+conda run --no-capture-output -n Hero python -B evaluation/check_integration.py
+```
+
+## Efficiency, traces, and recovery
+
+Efficiency schema `hero-successful-generation-efficiency-v3` reports three families: `LLM Tokens per Question` (mean input/output/total), `LLM Calls per Question`, and `LLM Generation Time per Question`. Its denominator is the number of questions whose final status is `completed`: execution produced a legally parsed QA output, regardless of whether the answer matches Gold. If 400 of 500 questions complete, divide by 400; failed, timed-out, and refused questions are excluded. With no completed questions, all efficiency means are `null`. Quality metrics still use all 500 questions.
+
+Within each completed question, sum only generation attempts with status `completed`: their actual input/output/total tokens, calls, and generation durations. Three attempts with two completed attempts contribute two calls and only those two attempts' tokens/time. Count prompt examples and chat wrapping in input; cached input is part of input and reasoning is part of output, neither added twice. Retain reasoning counts only, never thought text or reconstructable token IDs.
+
+Generation duration surrounds only the `generator.generate(...)` adapter call, after retrieval, context construction, prompt building, and tokenization. For an API backend, transport and provider wait inside that call are included. Failed-call time and retry sleeps do not contribute. No retrieval, question-total, startup, or retry-wait durations are recorded. This is not end-to-end latency or total run resource usage/billing.
+
+Run/trace schema versions `navreg-run-v2` and `navreg-trace-v2` retain all QA attempts, including failed/retried attempts' statuses, token usage, and generation durations; filtering changes the summary only. Unknown failed-attempt usage does not block completed-attempt token means. Missing traces or unknown usage/duration for retained successful attempts make the affected mean `null`; never replace unknowns with zero.
+
+Each QA generation attempt has a 600-second deadline and at most three additional attempts after retryable failures, each preceded by a fixed 5-second sleep. Answer LLM judging uses a separate 60-second deadline per attempt. Invalid JSON, truncation, or invalid/invisible citations fail without repair calls or Gold-guided retries. A durable attempt/question journal supports identical-configuration resume and skips committed terminal questions. Remote execution before a crash cannot guarantee exactly-once execution or billing. See the [baseline runtime](../baseline/NavReg/README.md) for hardware, seed, and cooperative-timeout details.
