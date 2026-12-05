@@ -47,16 +47,16 @@ async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None
     if backend == 'local':
         from navreg.config import load_config
         config = load_config(runtime_path)
-        config['generation']['backend'] = 'huggingface'
+        config['generation']['backend'] = 'llama_cpp'
         config['generation']['request_timeout_seconds'] = ANSWER_LLM_REQUEST_TIMEOUT_SECONDS
-        hf = config['generation']['huggingface']
-        hf['profile'] = 'non_thinking'
-        reserve = min(16, hf['max_new_tokens_by_mode']['non_thinking'],
-                      hf['context_window_tokens'] - hf['input_token_budget'])
+        local = config['generation']['llama_cpp']
+        local['profile'] = 'non_thinking'
+        reserve = min(16, local['max_new_tokens_by_mode']['non_thinking'],
+                      local['context_window_tokens'] - local['input_token_budget'])
         if reserve < 1:
             raise ValueError('Answer LLM requires room for local judge output within the runtime context window')
-        hf['max_new_tokens_by_mode'] = dict.fromkeys(hf['max_new_tokens_by_mode'], reserve)
-        judge_config = {'model_snapshot': hf['model_id'], 'generation_config': config, 'seed': 0,
+        local['max_new_tokens_by_mode'] = dict.fromkeys(local['max_new_tokens_by_mode'], reserve)
+        judge_config = {'model_snapshot': local['model_id'], 'generation_config': config, 'seed': 0,
                         **{key: config['generation'][key] for key in
                            ('request_timeout_seconds', 'retries', 'retry_delay_seconds')}}
     elif backend == 'api':

@@ -73,10 +73,24 @@ def load_config(runtime=None, experiment=None, seed=None):
     method.update(paths=paths, runtime_config=str(runtime_path))
     method['prompt_dir'] = str(method_path.parent.parent / 'prompts')
     method['prompt_files'] = {key: str((method_path.parent / value).resolve()) for key, value in method['generation']['prompts'].items()}
-    budgets = machine.get('generation', {})
-    if set(budgets) - {'context_window_tokens', 'input_token_budget', 'max_new_tokens_by_mode'}:
-        raise ValueError('runtime generation overrides are limited to context and output budgets')
-    method['generation']['huggingface'] = merge(method['generation']['huggingface'], budgets)
+    generation = dict(machine.get('generation', {}))
+    backend = generation.pop('backend', None)
+    if backend is not None:
+        if backend not in {'llama_cpp', 'openai_api'}:
+            raise ValueError('unsupported runtime generation backend')
+        method['generation']['backend'] = backend
+    local = generation.pop('llama_cpp', None)
+    if local is not None:
+        local = dict(local)
+        for key in ('worker', 'model_path', 'tokenizer_path', 'backend_dir', 'cuda_library_path', 'toolchain_library_path'):
+            if local.get(key):
+                local[key] = str((runtime_path.parent / os.path.expandvars(os.path.expanduser(local[key]))).resolve())
+        method['generation']['llama_cpp'] = merge(method['generation'].get('llama_cpp',{}), local)
+    budgets = generation
+    if set(budgets) - {'context_window_tokens', 'input_token_budget', 'max_new_tokens_by_mode',
+                       'reasoning_token_budget'}:
+        raise ValueError('runtime generation overrides are limited to context and generation token budgets')
+    method['generation']['llama_cpp'] = merge(method['generation']['llama_cpp'], budgets)
     return method
 
 

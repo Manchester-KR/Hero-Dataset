@@ -62,13 +62,14 @@ class Journal:
 
 def attempt_record(config, generator, qid, index, run_id):
     seed = config['execution']['run_seed']
-    local = config['generation']['backend'] == 'huggingface'
+    local = config['generation']['backend'] == 'llama_cpp'
     identity = generator.identity
     return {'request_id': f'{run_id}/{qid}/{index}', 'attempt_id': index,
             'retry_of': index - 1 if index else None, 'run_seed': seed,
             'question_seed': question_seed(seed, qid, index) if local else None,
             'seed_applied': local, 'model_id': identity['model'],
-            'model_revision': identity.get('revision'), 'tokenizer_revision': identity.get('revision'),
+            'model_revision': identity.get('revision'),
+            'tokenizer_revision': identity.get('tokenizer_revision', identity.get('revision')),
             'engine': identity.get('version', 'Responses HTTP'),
             'backend': config['generation']['backend'], 'provider': 'local' if local else 'OpenAI',
             'requested_model': identity['model'], 'returned_model': None,
@@ -150,7 +151,7 @@ async def run_questions(config, questions, directory, journal, documents, embedd
                     attempt.update(**generator.last_usage, status='failed', error='generator_response_invalid',
                                    retryable=False, final_response_text='')
                 attempt['usage_complete'] = attempt['input_tokens'] is not None and attempt['output_tokens'] is not None
-                attempt['usage_source'] = 'engine_token_ids' if config['generation']['backend'] == 'huggingface' else 'provider_usage'
+                attempt['usage_source'] = 'engine_token_ids' if attempt['seed_applied'] else 'provider_usage'
                 attempt['raw_usage'] = {key: attempt.get(key) for key in ('input_tokens', 'output_tokens', 'total_tokens', 'reasoning_tokens', 'cached_input_tokens', 'observed_output_tokens')}
                 journal.append({'event': 'attempt_finished', 'question_id': qid, 'attempt': attempt})
                 attempts.append(attempt)
@@ -227,7 +228,7 @@ async def run_experiment(config, directory=None, index_dir=None, serialized_dir=
             documents = SerializedRecords(source / 'records.jsonl')
             embedder = Embedder(config['embedding'], config['paths'].get('model_cache'))
             index = Index(bundle, config)
-            generator = make_generator(config)
+            generator = make_generator(config, log_dir=directory/'logs')
             try:
                 actual_path = directory / 'runtime.json'
                 import torch

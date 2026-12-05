@@ -6,14 +6,25 @@ paths:
   chunks_root: ../outputs/chunks
   indexes_root: ../outputs/indexes
   runs_root: ../outputs/runs
-  model_cache: null  # use the current user's Hugging Face cache
+  model_cache: ../models/huggingface-cache
 execution:
   gpu_device: null  # follow CUDA_VISIBLE_DEVICES; exactly one visible GPU is required
   embedding_batch_size: 1
   generation_concurrency: 1
 generation:
-  context_window_tokens: 16384
-  input_token_budget: 8192
+  backend: llama_cpp
+  context_window_tokens: 262144
+  input_token_budget: 231424
+  reasoning_token_budget: 28672  # applies only in thinking mode
   max_new_tokens_by_mode:
-    non_thinking: 8192
-    thinking: 8192
+    non_thinking: 2048
+    thinking: 30720  # 28672 reasoning + 2048 final-answer tokens
+  llama_cpp:
+    worker: ../outputs/llama-cpp/b13006/runtime-cu126-sm86/hero-navreg-worker
+    backend_dir: ../outputs/llama-cpp/b13006/runtime-cu126-sm86/lib
+    cuda_library_path: ../outputs/llama-cpp/b13006/toolchain-cu126/targets/x86_64-linux/lib
+    toolchain_library_path: ../outputs/llama-cpp/b13006/toolchain-cu126/lib
+    model_path: ../models/Qwen3.8-27B-UD-Q4_K_M.gguf
+    tokenizer_path: ../models/qwen3.8-27b-tokenizer
+    micro_batch_size: 10240
+    last_logits_only: true

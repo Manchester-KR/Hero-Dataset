@@ -8,7 +8,7 @@ Method rules are in `configs/method.yml` relative to this directory. Runtime pat
 
 ## Environment and serialization
 
-Use Conda `Hero` with Python 3.11. `environment.yml` specifies PyTorch 2.14.0/CUDA 13.0, Transformers 5.20.2, bitsandbytes 0.50.2, fla-core 0.6.0, Triton 3.8.0, Accelerate, NumPy 2.3.5, GPU Faiss, and GCC/G++ 14. The CUDA/PyTorch/Faiss builds must match the target GPU; token budgets must be measured on that GPU. The API adapter uses HTTPX directly and does not require the OpenAI SDK.
+Use Conda `Hero` with Python 3.11. `environment.yml` specifies PyTorch 2.14.0 with CUDA 12.6, Transformers 5.20.2, NumPy 2.3.5, CUDA 12.9 GPU Faiss, and GCC/G++ 14. The CUDA/PyTorch/Faiss builds must match the target GPU; token budgets must be measured on that GPU. The API adapter uses HTTPX directly and does not require the OpenAI SDK.
 
 ```bash
 conda env create -f baseline/NavReg/environment.yml
@@ -110,22 +110,23 @@ Example `provenance` records review status, original IDs, selectors, and upstrea
 
 | Backend | Checkpoint / interface |
 | --- | --- |
-| Qwen | `unsloth/Qwen3.8-27B-unsloth-bnb-4bit`, Transformers 5.20.2 |
-| API | `gpt-6-luna`, OpenAI Responses |
+| `llama_cpp` | `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M`, llama.cpp b13006 with a native SM 8.6 CUDA backend and Q8_0 KV |
+| `openai_api` | `gpt-6-luna`, OpenAI Responses |
 
-The `huggingface` backend uses the same Unsloth checkpoint and official chat template on every machine, pinned to revision `8aa5f05d26b7205477066e1449e0af13f762a299`. Prequantized NF4 weights use bitsandbytes 0.50.2 with BF16 arithmetic, unquantized components, and KV cache. The loader verifies the checkpoint's NF4 configuration and the actual 4-bit modules. No CPU offload or speculative decoding is enabled. Effective model identity, quantization, engine, and sampling parameters are recorded.
+The server runtime selects `llama_cpp` in `configs/runtime.yml`. Its model weights and both KV caches stay on GPU. NavReg renders the same pinned Qwen template and applies the same sampling and reasoning budgets. The local worker is loaded once for a run and clears the previous request's context before each new prompt. The worker source is in `native/llama_q8_worker.cpp`; build it against the pinned llama.cpp libraries and set the model, worker and library paths in the runtime configuration. The CUDA log is saved under the run directory. The default uses a 10,240-token logical batch and micro-batch and computes logits only at the final input position during prefill. These settings were checked on the complete 226,297-token Hero-Dataset item 2138.
 
-GatedDeltaNet chunk and recurrent linear attention use the tested combination `fla-core==0.6.0` and `triton==3.8.0`. Before loading weights, the adapter rejects missing packages or an inactive FLA implementation; `runtime.json` records package versions and the actual implementation under `linear_attention`. This accelerates linear attention; `causal_conv1d` may still use the Transformers fallback. The path keeps `use_kernels=False` and requires neither `nvcc`, Hugging Face `kernels`, nor `flash_attn`.
+The local runtime uses only the `UD-Q4_K_M` GGUF weights and Q8_0 KV. The Qwen team tokenizer and generation metadata are pinned to revision `37561816e66b5b9153b1b64c10968c18c1e6f4a0`; install just the tokenizer files, the chat template, and `generation_config.json` at `generation.llama_cpp.tokenizer_path`.
 
-The conservative startup settings are:
+The shared Qwen configuration budgets are:
 
-| Total window | Complete input budget | Non-thinking output | Thinking output |
-| ---: | ---: | ---: | ---: |
-| 16384 | 8192 | 8192 | 8192 |
+| Mode | Complete input | Reasoning | Final answer | Total model window |
+| --- | ---: | ---: | ---: | ---: |
+| Non-thinking | 231424 | 0 | 2048 | 262144 |
+| Thinking | 231424 | 28672 | 2048 | 262144 |
 
-All budgets are tokens. The complete input includes instructions, examples, question, and evidence; thinking and final JSON share the output budget. Both modes share the input budget, and unused output reservation does not enlarge it automatically. These are startup budgets, not a verified maximum context length.
+The complete input includes instructions, examples, question, chat formatting, and evidence. The common input allowance includes headroom above the longest measured v1.0.0 K=100 prompt. These values are configuration ceilings; generation capacity on a particular GPU requires a separate trial.
 
-Set `generation.context_window_tokens`, `generation.input_token_budget`, and `generation.max_new_tokens_by_mode` in `configs/runtime.yml` after measuring GPU memory. Pass another file with `--config path/to/runtime.yml` when needed. Keep input plus each mode's output budget within the total window and the checkpoint's native 262144-token limit. Changing machines does not select another model or method. A context overflow reports an error without reducing K or cropping evidence.
+Set `generation.context_window_tokens`, `generation.input_token_budget`, `generation.reasoning_token_budget`, and `generation.max_new_tokens_by_mode` in `configs/runtime.yml`. The thinking value in `max_new_tokens_by_mode` includes both reasoning and final-answer allowances. The adapter caps reasoning at the configured length through the closing thinking delimiter, then applies the remaining answer allowance independently. Pass another file with `--config path/to/runtime.yml` when needed. Keep each mode's input and generation allowance within the checkpoint's native 262144-token limit. A context overflow reports an error without reducing K or cropping evidence.
 
 ### Qwen sampling modes
 

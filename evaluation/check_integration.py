@@ -130,7 +130,7 @@ async def check_generation_trace():
         clock.advance(50)
 
     config = {'execution': {'run_seed': 0}, 'retrieval': {'chunk_k': 5},
-              'generation': {'backend': 'huggingface', 'retries': 1, 'retry_delay_seconds': 5,
+              'generation': {'backend': 'llama_cpp', 'retries': 1, 'retry_delay_seconds': 5,
                              'request_timeout_seconds': 1}, 'prompt_dir': 'fixture'}
     with tempfile.TemporaryDirectory(prefix='hero-generation-trace-check-') as directory:
         directory = Path(directory)

@@ -36,7 +36,7 @@ KG collection assignment occurs after content deduplication. Confirmed Golden Ev
 
 ## Naive RAG baseline
 
-Naive RAG uses **BAAI/bge-large-en-v1.5** dense retrieval with a 512-token embedding limit and approximately 10% chunk overlap. Generation uses **unsloth/Qwen3.8-27B-unsloth-bnb-4bit** through Transformers with NF4 weights and BF16 compute. Set paths and context/output budgets in `configs/runtime.yml`; see the [baseline instructions](baseline/NavReg/README.md) for environment setup and hardware requirements.
+Naive RAG uses **BAAI/bge-large-en-v1.5** dense retrieval with a 512-token embedding limit and approximately 10% chunk overlap. Generation uses **Qwen3.8-27B UD-Q4_K_M** through llama.cpp with Q8_0 KV and a 2,048-token final-answer budget. Set paths and context/output budgets in `configs/runtime.yml`; see the [baseline instructions](baseline/NavReg/README.md) for environment setup and hardware requirements.
 
 For a fresh baseline installation, serialize the v1.0.0 data and build an index:
 

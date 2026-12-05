@@ -26,7 +26,7 @@ def main(argv=None):
     run.add_argument('--index-dir', type=Path)
     run.add_argument('--run-dir', type=Path)
     run.add_argument('--seed', type=int)
-    run.add_argument('--backend', choices=['huggingface', 'openai_api'])
+    run.add_argument('--backend', choices=['llama_cpp', 'openai_api'])
     run.add_argument('--mode', choices=['non_thinking', 'thinking'])
     run.add_argument('--debug', action='store_true')
     run.add_argument('--limit', type=int)
@@ -50,7 +50,7 @@ def main(argv=None):
                 if args.backend:
                     config['generation']['backend'] = args.backend
                 if args.mode:
-                    config['generation']['huggingface']['profile'] = args.mode
+                    config['generation']['llama_cpp']['profile'] = args.mode
                 from .runner import run_experiment
                 async def execute():
                     directory = await run_experiment(config, args.run_dir, args.index_dir, args.serialized_dir,

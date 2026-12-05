@@ -67,10 +67,10 @@ class FakeGenerator:
 
 def factory(fake):
     def make(config):
-        hf = config['generation']['huggingface']
-        assert config['generation']['backend'] == 'huggingface'
+        hf = config['generation']['llama_cpp']
+        assert config['generation']['backend'] == 'llama_cpp'
         assert hf['profile'] == 'non_thinking'
-        assert hf['sampling_profiles']['non_thinking'] == BASE['generation']['huggingface']['sampling_profiles']['non_thinking']
+        assert hf['sampling_profiles']['non_thinking'] == BASE['generation']['llama_cpp']['sampling_profiles']['non_thinking']
         assert hf['sampling_profiles']['non_thinking']['do_sample'] is True
         assert hf['sampling_profiles']['non_thinking']['enable_thinking'] is False
         assert hf['max_new_tokens_by_mode']['non_thinking'] <= 16
@@ -117,7 +117,7 @@ async def check():
             gold_changed['samples']['1']['answers'][0]['label'] = 'Canada'
             assert (await answer_llm.evaluate_answer_llm(submissions, gold_changed, out / 'scored'))['pending_questions'] == 1
         changed_sampling = deepcopy(BASE)
-        changed_sampling['generation']['huggingface']['sampling_profiles']['non_thinking']['temperature'] = 0.6
+        changed_sampling['generation']['llama_cpp']['sampling_profiles']['non_thinking']['temperature'] = 0.6
         with patch('navreg.config.load_config', return_value=changed_sampling):
             try:
                 await answer_llm.evaluate_answer_llm(submissions, data, out / 'scored')
@@ -126,7 +126,7 @@ async def check():
             else:
                 raise AssertionError('Different sampling parameters must not reuse cached decisions')
         changed_config = deepcopy(BASE)
-        changed_config['generation']['huggingface']['revision'] = 'different-checkpoint'
+        changed_config['generation']['llama_cpp']['model_revision'] = 'different-checkpoint'
         with patch('navreg.config.load_config', return_value=changed_config):
             try:
                 await answer_llm.evaluate_answer_llm(submissions, data, out / 'scored')

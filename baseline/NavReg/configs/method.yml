@@ -82,7 +82,7 @@ retrieval:
   evaluation_extra_candidates_enter_context: false
 
 generation:
-  backend: huggingface  # or openai_api
+  backend: llama_cpp  # or openai_api
   input_modality: text
   context_overflow: report_error_without_automatic_k_or_evidence_changes
   k_context_policy_status: pending_trial
@@ -101,34 +101,20 @@ generation:
   few_shot_examples: 3
   prompt_status: defined
   response_format: json_answers_and_citation_labels
-  huggingface:
-    model_id: unsloth/Qwen3.8-27B-unsloth-bnb-4bit
-    repository_url: https://huggingface.co/unsloth/Qwen3.8-27B-unsloth-bnb-4bit
-    download_source: huggingface
-    revision: '8aa5f05d26b7205477066e1449e0af13f762a299'
-    metadata_checked_on: '2026-11-27'
-    publisher: Unsloth
-    chat_template: official_model_template
-    inference_backend: transformers
-    engine_version: '5.20.2'
-    weight_format: mixed_nf4_bf16
-    quantization: bitsandbytes_nf4
-    bitsandbytes_version: '0.50.2'
-    unquantized_dtype: bfloat16
-    kv_cache_dtype: bfloat16
-    reasoning_parser: qwen3
-    profile: non_thinking  # thinking requires an explicit --mode override
-    profile_source: https://huggingface.co/Qwen/Qwen3.8-27B/blob/37561816e66b5b9153b1b64c10968c18c1e6f4a0/README.md
-    native_context_tokens: 262144  # input plus generated thinking/final output
-    context_window_tokens: 16384
-    input_token_budget: 8192
+  llama_cpp:
+    model_id: unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M
+    model_revision: 4af51b3542f775b0a8e4b310bfb3f17e01c306c9
+    tokenizer_id: Qwen/Qwen3.8-27B
+    tokenizer_revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0
+    profile: non_thinking
+    micro_batch_size: 10240
+    last_logits_only: true
+    context_window_tokens: 262144
+    input_token_budget: 231424
+    reasoning_token_budget: 28672
     max_new_tokens_by_mode:
-      non_thinking: 8192
-      thinking: 8192  # reasoning plus final answer
-    budget_status: conservative_startup_pending_hardware_trial
-    documentation_url: https://huggingface.co/unsloth/Qwen3.8-27B-unsloth-bnb-4bit
-    speculative_decoding: false
-    reasoning_output_policy: separate_final_json_count_reasoning_tokens_and_discard_reasoning_text
+      non_thinking: 2048
+      thinking: 30720
     sampling_profiles:
       non_thinking:
         enable_thinking: false
