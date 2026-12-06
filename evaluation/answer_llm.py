@@ -9,13 +9,15 @@ from score import HERE, canonical, resolve_citation
 
 
 ANSWER_LLM_REQUEST_TIMEOUT_SECONDS = 60
-JUDGE_VERSION = 'hero-answer-evidence-v4-en'
+JUDGE_VERSION = 'hero-answer-evidence-v5-en'
 
 
 def cited_evidence(citations, records, labels=None):
     """Render only cited units, retaining the context needed to interpret them."""
     from navreg.prepare import RENDERERS, build_labels
 
+    if not citations:
+        return []
     if labels is None:
         labels = build_labels(lambda: (({'source': source}, parent) for source, parent in records.values()))
 
@@ -131,17 +133,16 @@ async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None
                       answer.get('text') or answer.get('label') or answer.get('canonical_id') or answer.get('id', '')
                       for answer in row.get('answers', [])]
             text = canonical(labels) if labels else ''
-        if not text.strip() or not row.get('citations'):
-            results[qid] = {'score': 0, 'decision': 'different'}
-            continue
-        if source_labels is None:
+        citations = row.get('citations', [])
+        if citations and source_labels is None:
             from navreg.prepare import build_labels
             source_labels = build_labels(lambda: (({'source': source}, parent)
                                                    for source, parent in assets['records'].values()))
         pair = {'question_id': qid, 'question': assets['samples'][qid]['question'],
                 'prediction_text': text,
+                'predicted_answers': row.get('answers', []),
                 'gold_answer_items': [answer['label'] for answer in assets['samples'][qid]['answers']],
-                'cited_evidence': cited_evidence(row['citations'], assets['records'], source_labels)}
+                'cited_evidence': cited_evidence(citations, assets['records'], source_labels)}
         key = hashlib.sha256(canonical({'context': context, 'pair': pair}).encode('utf-8')).hexdigest()
         pending.append({'cache_key': key, **pair})
     unresolved = [pair for pair in pending if decisions.get(pair['cache_key'], {}).get('decision')

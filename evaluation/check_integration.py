@@ -80,6 +80,9 @@ async def check():
                 return payload
             async def generate(self, payload, seed, request_id):
                 evidence = payload['cited_evidence']
+                if not evidence:
+                    assert payload['prediction_text'] == '' and payload['predicted_answers'] == []
+                    return {'status': 'completed', 'final_response_text': 'different'}
                 assert len(evidence) == 1 and evidence[0]['source_type'] == 'table'
                 assert 'United States' in evidence[0]['content'] and '93 minutes' not in evidence[0]['content']
                 # Both answers are semantically correct; only the country answer has cited support.
@@ -98,6 +101,14 @@ async def check():
         assert joint['metrics']['Answer LLM'] == 50 and joint['answer_llm_status'] == 'scored'
         assert joint['metrics']['Answer Set F1'] == joint['metrics']['Answer Set EM'] == 0
         assert len(evidence_judge.payloads) == 2 and evidence_judge.closed
+        empty_path = directory / 'completed-empty.jsonl'
+        empty_path.write_text(json.dumps({'question_id': '9', 'answer_text': '', 'answers': [], 'citations': []}) + '\n')
+        empty_judge = EvidenceJudge()
+        with patch.object(run, 'load_assets', return_value=assets), \
+             patch.object(judge, 'make_generator', return_value=empty_judge):
+            empty = await run.evaluate_predictions(empty_path, directory / 'completed-empty', answer_llm=True)
+        assert empty['metrics']['Answer LLM'] == 0 and len(empty_judge.payloads) == 1
+        assert empty_judge.payloads[0]['question_id'] == '9' and empty_judge.closed
         pending = deepcopy(judged)
         pending.update(metric=None, pending_questions=1)
         pending['per_question']['9'] = {'score': None, 'decision': 'pending'}

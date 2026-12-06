@@ -15,7 +15,7 @@ DEFAULT_DATA = ROOT / 'Data'
 DATASET_VERSION = '1.0.0'
 DATA_FORMAT_VERSION = '1.0.0'
 GOLD_VERSION = 'human-curated-final500-2026-11-25-atomic-kg-v1.0.0'
-VERSION = 'hero-quality-scorer-v11'
+VERSION = 'hero-quality-scorer-v12'
 METRICS = ('MRR@100', 'Hit@5', 'Hit@10', 'Precision@5', 'Precision@10',
            'Recall@5', 'Recall@10', 'Answer Set F1', 'Answer Set EM', 'Answer LLM')
 UNAVAILABLE_METRICS = dict.fromkeys(

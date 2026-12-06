@@ -81,7 +81,8 @@ class FakeGenerator:
         assert len(messages) == 2
         payload = json.loads(messages[1]['content'])
         assert payload['gold_answer_items'] == ['United States']
-        assert payload['cited_evidence']
+        assert isinstance(payload['predicted_answers'], list)
+        assert isinstance(payload['cited_evidence'], list)
         for evidence in payload['cited_evidence']:
             assert set(evidence) == {'source_record_id', 'source_type', 'selector', 'context', 'content'}
             assert isinstance(evidence['context'], str) and isinstance(evidence['content'], str)
@@ -138,18 +139,21 @@ async def check():
                        '4': prediction('United States', status='timeout')}
         with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
             offline = await answer_llm.evaluate_answer_llm(submissions, data, out / 'offline')
-            assert offline['metric'] is None and offline['pending_questions'] == 2
-            assert offline['per_question']['3']['score'] == offline['per_question']['4']['score'] == 0
+            assert offline['metric'] is None and offline['pending_questions'] == 3
+            assert offline['per_question']['3'] == {'score': None, 'decision': 'pending'}
+            assert offline['per_question']['4']['score'] == 0
             make.assert_not_called()
             zeros = await answer_llm.evaluate_answer_llm({}, data, out / 'zero', execute=True)
             assert zeros['metric'] == 0 and zeros['pending_questions'] == 0
             make.assert_not_called()
-        fake = FakeGenerator({'1': 'equivalent', '2': ' equivalent\n'})
+        fake = FakeGenerator({'1': 'equivalent', '2': ' equivalent\n', '3': 'different'})
         with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=factory(fake)) as make:
             scored = await answer_llm.evaluate_answer_llm(submissions, data, out / 'scored', execute=True)
             assert scored['metric'] == 0.4 and scored['pending_questions'] == 0
             assert fake.closed and fake.prepared[0]['prediction_text'] == 'The USA.'
             assert fake.prepared[1]['prediction_text'] == '["United States"]'
+            assert fake.prepared[1]['predicted_answers'] == ['United States']
+            assert fake.prepared[2]['prediction_text'] == ''
             evidence = fake.prepared[0]['cited_evidence'][0]
             assert evidence['source_record_id'] == KG_ID and evidence['source_type'] == 'kb'
             assert 'United States' in evidence['content'] and 'point in time' in evidence['content']
@@ -166,6 +170,9 @@ async def check():
             changed = deepcopy(submissions)
             changed['1']['answer_text'] = 'Canada'
             assert (await answer_llm.evaluate_answer_llm(changed, data, out / 'scored'))['pending_questions'] == 1
+            raw_answers_changed = deepcopy(submissions)
+            raw_answers_changed['1']['answers'] = ['United States', 'Canada']
+            assert (await answer_llm.evaluate_answer_llm(raw_answers_changed, data, out / 'scored'))['pending_questions'] == 1
             gold_changed = deepcopy(data)
             gold_changed['samples']['1']['answers'][0]['label'] = 'Canada'
             assert (await answer_llm.evaluate_answer_llm(submissions, gold_changed, out / 'scored'))['pending_questions'] == 1
@@ -174,7 +181,7 @@ async def check():
             assert (await answer_llm.evaluate_answer_llm(citations_changed, data, out / 'scored'))['pending_questions'] == 1
             source_changed = deepcopy(data)
             source_changed['records'][KG_ID][1]['subject_label'] = 'Changed source context'
-            assert (await answer_llm.evaluate_answer_llm(submissions, source_changed, out / 'scored'))['pending_questions'] == 2
+            assert (await answer_llm.evaluate_answer_llm(submissions, source_changed, out / 'scored'))['pending_questions'] == 3
         changed_sampling = deepcopy(BASE)
         changed_sampling['generation']['llama_cpp']['sampling_profiles']['non_thinking']['temperature'] = 0.6
         with patch('navreg.config.load_config', return_value=changed_sampling):
@@ -219,11 +226,11 @@ async def check():
             assert resumed['per_question']['2'] == {'score': None, 'decision': 'pending'}
         context = scored['context']
         assert context['assets'] == data['context']
-        assert context['evaluator_version'] == 'hero-answer-evidence-v4-en'
-        assert context['judge_config']['judge_version'] == 'hero-answer-evidence-v4-en'
+        assert context['evaluator_version'] == 'hero-answer-evidence-v5-en'
+        assert context['judge_config']['judge_version'] == 'hero-answer-evidence-v5-en'
         legacy_context = deepcopy(context)
-        legacy_context['evaluator_version'] = legacy_context['judge_config']['judge_version'] = 'hero-complete-answer-v3-en'
-        legacy_cache = out / 'legacy-answer-only-cache.json'
+        legacy_context['evaluator_version'] = legacy_context['judge_config']['judge_version'] = 'hero-answer-evidence-v4-en'
+        legacy_cache = out / 'legacy-semantic-shortcuts-cache.json'
         legacy_cache.write_text(json.dumps({'context': legacy_context, 'decisions': cache['decisions']}))
         with patch('navreg.config.load_config', side_effect=runtime):
             try:
@@ -231,7 +238,7 @@ async def check():
             except ValueError as exc:
                 assert 'new cache path' in str(exc)
             else:
-                raise AssertionError('Answer-only v3 decisions must not satisfy joint answer/evidence v4')
+                raise AssertionError('v4 decisions must not satisfy the LLM-only semantic policy in v5')
         malformed = out / 'malformed-cache.json'
         good_row = cache['decisions'][0]
         for rows in ([{**good_row, 'reason': 'Unexpected field'}],
@@ -270,6 +277,7 @@ async def check_grounding(out, data):
         async def generate(self, payload, seed, request_id):
             # The fake checks both inputs independently; gold labels alone cannot establish support.
             correct = payload['prediction_text'] in ('USA', 'United States')
+            correct = correct and all(item in ('USA', 'United States') for item in payload['predicted_answers'])
             supported = any('United States' in evidence['content'] for evidence in payload['cited_evidence'])
             return {'status': 'completed', 'final_response_text': 'equivalent' if correct and supported else 'different'}
 
@@ -287,17 +295,21 @@ async def check_grounding(out, data):
         '8': prediction('USA', citations=[citation('alternative-info', unit='infobox_row', row_index=2)]),
         '9': prediction('USA', citations=[info_field(1)]),
         '10': {'status': 'completed', 'answer_text': 'USA'},
+        '11': prediction('USA', answers=['United States', 'Canada']),
     }
     fake = SupportJudge({})
     with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=fake):
         result = await answer_llm.evaluate_answer_llm(submissions, data, out / 'grounding', execute=True)
     assert result['metric'] == 1 and result['pending_questions'] == 0
-    for qid in ('1', '2', '6', '9', '10'):
+    for qid in ('1', '2', '6', '9', '10', '11'):
         assert result['per_question'][qid] == {'score': 0, 'decision': 'different'}
     for qid in ('3', '4', '5', '7', '8'):
         assert result['per_question'][qid] == {'score': 1, 'decision': 'equivalent'}
     payloads = {payload['question_id']: payload for payload in fake.prepared}
-    assert set(payloads) == set(submissions) - {'1', '10'}
+    assert set(payloads) == set(submissions)
+    assert payloads['1']['cited_evidence'] == payloads['10']['cited_evidence'] == []
+    assert payloads['11']['prediction_text'] == 'USA'
+    assert payloads['11']['predicted_answers'] == ['United States', 'Canada']
     unsupported_row = payloads['2']['cited_evidence'][0]
     assert 'Canada' in unsupported_row['content']
     assert 'United States' not in unsupported_row['content'] + unsupported_row['context']
@@ -315,11 +327,20 @@ async def check_grounding(out, data):
     assert 'Canada' in payloads['9']['cited_evidence'][0]['content']
     assert 'United States' not in payloads['9']['cited_evidence'][0]['content']
 
-    with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
-        missing = await answer_llm.evaluate_answer_llm({'1': prediction('USA', citations=[])}, data,
+    missing_judge = SupportJudge({})
+    with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=missing_judge) as make:
+        unjudged = await answer_llm.evaluate_answer_llm({'1': prediction('USA', citations=[])}, data,
+                                                       out / 'missing-citations-offline')
+        assert unjudged['metric'] is None and unjudged['pending_questions'] == 1
+        make.assert_not_called()
+        missing = await answer_llm.evaluate_answer_llm({'1': prediction('', citations=[])}, data,
                                                       out / 'missing-citations', execute=True)
         assert missing['metric'] == 0 and missing['pending_questions'] == 0
-        make.assert_not_called()
+        make.assert_called_once()
+        assert len(missing_judge.prepared) == 1
+        assert missing_judge.prepared[0]['prediction_text'] == ''
+        assert missing_judge.prepared[0]['cited_evidence'] == []
+    with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
         for invalid in (citation('table', unit='table_row', row_index=100),
                         citation('missing', unit='statement'),
                         citation('alternative-info', unit='infobox_field', field='Country', field_occurrence=9)):
@@ -442,6 +463,7 @@ async def check_api(out, data):
 
 def check_api_evidence(payload):
     assert payload['prediction_text'] == 'USA' and payload['gold_answer_items'] == ['United States']
+    assert payload['predicted_answers'] == []
     evidence = payload['cited_evidence']
     assert len(evidence) == 1 and evidence[0]['source_record_id'] == KG_ID
     assert evidence[0]['selector'] == {'unit': 'statement'}
