@@ -160,7 +160,7 @@ async def check():
             assert '2020' in evidence['content'] and 'Type: KG' in evidence['context']
             assert make.call_count == 1
             assert all(set(row) == {'score', 'decision'} for row in scored['per_question'].values())
-            assert scored['context']['judge_config']['response_format'] == 'binary_label'
+            assert scored['context']['judge_config']['response_format'] == 'strict_binary_label'
             cache = json.loads((out / 'scored/answer_llm_cache.json').read_text())
             assert all(set(row) == {'cache_key', 'decision'} for row in cache['decisions'])
         with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
@@ -205,13 +205,16 @@ async def check():
         fake = FakeGenerator(cases)
         with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=factory(fake)):
             pending = await answer_llm.evaluate_answer_llm({qid: prediction('some answer') for qid in cases}, data, out / 'bad', execute=True)
-            assert pending['metric'] is None and pending['pending_questions'] == 3
-            assert pending['per_question']['2'] == pending['per_question']['3'] == {'score':0, 'decision':'different'}
-            assert pending['per_question']['1']['score'] is pending['per_question']['4']['score'] is pending['per_question']['5']['score'] is None
-        with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
+            assert pending['metric'] is None and pending['pending_questions'] == 4
+            assert pending['per_question']['3'] == {'score':0, 'decision':'different'}
+            for qid in ('1', '2', '4', '5'):
+                assert pending['per_question'][qid] == {'score':None, 'decision':'pending'}
+        retry = FakeGenerator({'2': 'different'})
+        with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=factory(retry)) as make:
             cached_different = await answer_llm.evaluate_answer_llm({'2': prediction('some answer'), '3': prediction('some answer')}, data, out / 'bad', execute=True)
             assert cached_different['metric'] == 0 and cached_different['pending_questions'] == 0
-            make.assert_not_called()
+            assert [payload['question_id'] for payload in retry.prepared] == ['2']
+            make.assert_called_once()
         with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=ValueError('No GPU')):
             failed = await answer_llm.evaluate_answer_llm({'1': prediction('USA')}, data, out / 'unavailable', execute=True)
             assert failed['metric'] is None and failed['pending_questions'] == 1
@@ -228,6 +231,16 @@ async def check():
         assert context['assets'] == data['context']
         assert context['evaluator_version'] == 'hero-answer-evidence-v5-en'
         assert context['judge_config']['judge_version'] == 'hero-answer-evidence-v5-en'
+        old_format_context = deepcopy(context)
+        old_format_context['judge_config']['response_format'] = 'binary_label'
+        old_format_cache = out / 'old-format-cache.json'
+        old_format_cache.write_text(json.dumps({'context': old_format_context, 'decisions': cache['decisions']}))
+        try:
+            judge.load_judgments(old_format_cache, old_format_context)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Caches using the former label format must be rejected')
         legacy_context = deepcopy(context)
         legacy_context['evaluator_version'] = legacy_context['judge_config']['judge_version'] = 'hero-answer-evidence-v4-en'
         legacy_cache = out / 'legacy-semantic-shortcuts-cache.json'

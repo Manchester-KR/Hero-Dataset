@@ -18,7 +18,7 @@ def load_judgments(path, context):
         raise ValueError('Answer LLM cache belongs to a different context or has invalid structure')
     config = context['judge_config']
     if (not config.get('model_snapshot') or not config.get('judge_version')
-            or config.get('status') != 'frozen' or config.get('response_format') != 'binary_label'):
+            or config.get('status') != 'frozen' or config.get('response_format') != 'strict_binary_label'):
         raise ValueError('Answer LLM requires a frozen binary judge configuration')
     decisions = {}
     for row in document['decisions']:
@@ -113,8 +113,6 @@ async def adjudicate(pending, context, cache_path):
                         if response['status'] != 'completed':
                             raise ValueError('judge_response_incomplete')
                         label = response['final_response_text'].strip()
-                        if label == 'uncertain':
-                            label = 'different'
                         if label not in ('equivalent', 'different'):
                             raise ValueError('judge_response_invalid')
                         decisions[key] = {'cache_key': key, 'decision': label}

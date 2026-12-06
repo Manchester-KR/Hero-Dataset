@@ -111,7 +111,7 @@ async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None
         'assets': assets['context'],
         'judge_prompt': (HERE / 'answer_llm_prompt.txt').read_text(encoding='utf-8'),
         'judge_config': {**judge_config, 'judge_version': JUDGE_VERSION, 'status': 'frozen',
-                         'backend': backend, 'response_format': 'binary_label'},
+                         'backend': backend, 'response_format': 'strict_binary_label'},
     }
     try:
         decisions = {}
