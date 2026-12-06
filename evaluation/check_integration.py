@@ -1,4 +1,4 @@
-"""Offline checks for strict scoring and interchangeable complete-answer judges."""
+"""Offline checks for strict scoring and interchangeable joint answer/evidence judges."""
 import asyncio
 from contextlib import redirect_stdout
 from copy import deepcopy
@@ -23,9 +23,15 @@ assets = {'context': {'gold_version': score.GOLD_VERSION, 'evaluator_version': s
                    '7435': {'answer_items': [{'label': '93 minutes'}], 'relevant_record_ids': ['r']}},
           'samples': {'9': {'question': 'Which country?', 'answers': [{'id': 'Q30', 'label': 'United States'}]},
                       '7435': {'question': 'How long?', 'answers': [{'id': '', 'label': '93 minutes'}]}},
-          'records': {'r': ('kb', {})}, 'citation_maps': {'9': {}, '7435': {}}}
-rows = [{'question_id': '9', 'answers': ['USA'], 'answer_text': 'The United States.', 'retrieved_record_ids': ['r']},
-        {'question_id': '7435', 'answers': ['5580 seconds'], 'answer_text': '5580 seconds', 'retrieved_record_ids': []}]
+          'records': {'r': ('table', {'source': 'table', 'evidence_id': 'r', 'page_title': 'Film A',
+              'header': [['Attribute', 'Value']], 'rows': [
+                  [{'text': 'Country'}, {'text': 'United States'}],
+                  [{'text': 'Running time'}, {'text': '93 minutes'}]]})},
+          'citation_maps': {'9': {}, '7435': {}}}
+rows = [{'question_id': '9', 'answers': ['USA'], 'answer_text': 'The United States.', 'retrieved_record_ids': ['r'],
+         'citations': [{'source_record_id': 'r', 'selector': {'unit': 'table_row', 'row_index': 0}}]},
+        {'question_id': '7435', 'answers': ['5580 seconds'], 'answer_text': '5580 seconds', 'retrieved_record_ids': [],
+         'citations': [{'source_record_id': 'r', 'selector': {'unit': 'table_row', 'row_index': 1}}]}]
 
 
 async def check():
@@ -64,6 +70,34 @@ async def check():
                                             '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]), redirect_stdout(io.StringIO()):
                 assert await run.main_async() == 0
             assert judge_call.call_args.kwargs['backend'] == 'api'
+        class EvidenceJudge:
+            def __init__(self):
+                self.payloads = []
+                self.closed = False
+            def prepare(self, messages):
+                payload = json.loads(messages[1]['content'])
+                self.payloads.append(payload)
+                return payload
+            async def generate(self, payload, seed, request_id):
+                evidence = payload['cited_evidence']
+                assert len(evidence) == 1 and evidence[0]['source_type'] == 'table'
+                assert 'United States' in evidence[0]['content'] and '93 minutes' not in evidence[0]['content']
+                # Both answers are semantically correct; only the country answer has cited support.
+                return {'status': 'completed',
+                        'final_response_text': 'equivalent' if payload['question_id'] == '9' else 'different'}
+            async def close(self):
+                self.closed = True
+        unsupported = deepcopy(rows)
+        unsupported[1]['citations'][0]['selector']['row_index'] = 0
+        unsupported_path = directory / 'unsupported.jsonl'
+        unsupported_path.write_text(''.join(json.dumps(row) + '\n' for row in unsupported))
+        evidence_judge = EvidenceJudge()
+        with patch.object(run, 'load_assets', return_value=assets), \
+             patch.object(judge, 'make_generator', return_value=evidence_judge):
+            joint = await run.evaluate_predictions(unsupported_path, directory / 'joint', answer_llm=True)
+        assert joint['metrics']['Answer LLM'] == 50 and joint['answer_llm_status'] == 'scored'
+        assert joint['metrics']['Answer Set F1'] == joint['metrics']['Answer Set EM'] == 0
+        assert len(evidence_judge.payloads) == 2 and evidence_judge.closed
         pending = deepcopy(judged)
         pending.update(metric=None, pending_questions=1)
         pending['per_question']['9'] = {'score': None, 'decision': 'pending'}
@@ -76,7 +110,7 @@ async def check():
             assert evaluate_run.call_args.kwargs['answer_llm_backend'] == 'api'
             assert evaluate_run.call_args.kwargs['answer_llm_runtime'] == api_config
             assert evaluate_run.call_args.kwargs['answer_llm'] is True
-        print('PASS: strict F1/EM stay numeric and independent of model judgments; standalone/run/baseline route local or API only to Answer LLM.')
+        print('PASS: strict F1/EM remain independent; joint Answer LLM rejects a correct answer with unsupported citations; standalone/run/baseline preserve local/API routing.')
 
 
 async def check_generation_trace():

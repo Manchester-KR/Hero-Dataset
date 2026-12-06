@@ -171,7 +171,7 @@ Screening uses final questions and confirmed answers. Background repeated in a q
 
 ## Evaluation and checks
 
-The evaluator joins QA references to annotation units. KG retrieval and citations use canonical statement IDs and the selector `{"unit":"statement"}`; tables and infoboxes use complete-record retrieval with fine selectors. Serialization and embedding indexes must use the installed corpus and its record IDs. Evaluation outputs and evaluator/Answer LLM caches bind the dataset and evaluator configuration.
+The evaluator joins QA references to annotation units. KG retrieval and citations use canonical statement IDs and the selector `{"unit":"statement"}`; tables and infoboxes use complete-record retrieval with fine selectors. Serialization and embedding indexes must use the installed corpus and its record IDs. Answer LLM checks both answer correctness and the actual contents identified by the prediction's citations, retaining headers, qualifiers, and source context. A valid alternative citation does not need to match a registered Gold reference. Evaluation outputs and evaluator/Answer LLM caches bind the dataset and evaluator configuration.
 
 Validation checks cover format, content identities, collection disjointness, reference resolution, and provenance. Run the data loader check without model inference:
 

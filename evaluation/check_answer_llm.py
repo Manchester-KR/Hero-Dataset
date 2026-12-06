@@ -1,4 +1,4 @@
-"""Offline assertions for complete-answer judgments; no GPU, models or API calls."""
+"""Offline assertions for joint answer/evidence judgments; no GPU, models or API calls."""
 import asyncio
 from copy import deepcopy
 import json
@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/NavReg/src')]
 import answer_llm
 import judge
+from kg_identity import statement_identity
 from navreg.config import load_config
 
 BASE = load_config()
@@ -24,16 +25,48 @@ def runtime(_=None):
     return deepcopy(BASE)
 
 
+KG = {'source': 'kb', 'subject_qid': 'Q1', 'subject_label': 'Film A',
+      'pid': 'P495', 'property_label': 'country of origin',
+      'value': {'type': 'entity', 'id': 'Q30', 'label': 'United States'},
+      'statement_guid': 'Q1$country', 'rank': 'normal',
+      'qualifiers': [{'pid': 'P585', 'label': 'point in time',
+                      'value': {'type': 'string', 'text': '2020'}}],
+      'wikidata_statement': {'id': 'Q1$country', 'rank': 'normal', 'type': 'statement',
+          'mainsnak': {'snaktype': 'value', 'property': 'P495', 'datatype': 'wikibase-item',
+              'datavalue': {'type': 'wikibase-entityid',
+                            'value': {'entity-type': 'item', 'id': 'Q30'}}}}}
+KG['record_uid'] = statement_identity(KG)
+KG_ID = KG['record_uid']
+KG_CITATION = {'source_record_id': KG_ID, 'selector': {'unit': 'statement'}}
+
+
+def citation(rid, **selector):
+    return {'source_record_id': rid, 'selector': selector}
+
+
 def assets():
     return {'gold': {str(i): {} for i in range(1, 501)},
             'samples': {str(i): {'question': 'Which country?', 'answers': [{'id': 'Q30', 'label': 'United States'}]}
                         for i in range(1, 501)},
+            'records': deepcopy({KG_ID: ('kb', KG),
+                'table': ('table', {'source': 'table', 'evidence_id': 'table',
+                    'page_title': 'Film A', 'section_path': ['Production'],
+                    'header': [['Title', 'Country']],
+                    'rows': [[{'text': 'Film A'}, {'text': 'Canada'}],
+                             [{'text': 'Film A'}, {'text': 'United States'}]]}),
+                'alternative-info': ('info', {'source': 'info', 'evidence_id': 'alternative-info',
+                    'page_title': 'Film A', 'section_path': ['Overview'], 'rows': [
+                        {'row_idx': 0, 'row_type': 'data', 'field': 'Country', 'value': 'United States'},
+                        {'row_idx': 1, 'row_type': 'data', 'field': 'Country', 'value': 'Canada'},
+                        {'row_idx': 2, 'row_type': 'image_caption', 'value': 'United States set'}]})}),
+            'citation_maps': {str(i): {} for i in range(1, 501)},
             'context': {'gold_version': 'offline-check', 'evaluator_version': 'fixture-v1',
                         'data_fingerprint': 'fixture-data'}}
 
 
 def prediction(text, **kwargs):
-    return {'status': 'completed', 'answer_text': text, 'answers': [], **kwargs}
+    return {'status': 'completed', 'answer_text': text, 'answers': [],
+            'citations': [deepcopy(KG_CITATION)], **kwargs}
 
 
 class FakeGenerator:
@@ -48,6 +81,10 @@ class FakeGenerator:
         assert len(messages) == 2
         payload = json.loads(messages[1]['content'])
         assert payload['gold_answer_items'] == ['United States']
+        assert payload['cited_evidence']
+        for evidence in payload['cited_evidence']:
+            assert set(evidence) == {'source_record_id', 'source_type', 'selector', 'context', 'content'}
+            assert isinstance(evidence['context'], str) and isinstance(evidence['content'], str)
         self.prepared.append(payload)
         return payload
 
@@ -80,11 +117,23 @@ def factory(fake):
 
 
 async def check():
+    duration = deepcopy(KG)
+    duration.update(pid='P2047', property_label='duration', statement_guid='Q1$duration', qualifiers=[],
+                    value={'type': 'quantity', 'amount': '+122', 'unit': 'http://www.wikidata.org/entity/Q7727'})
+    duration['wikidata_statement'] = {'id': 'Q1$duration', 'rank': 'normal', 'type': 'statement',
+        'mainsnak': {'snaktype': 'value', 'property': 'P2047', 'datatype': 'quantity',
+            'datavalue': {'type': 'quantity', 'value': {
+                'amount': '+122', 'unit': 'http://www.wikidata.org/entity/Q7727'}}}}
+    duration['record_uid'] = duration_id = statement_identity(duration)
+    evidence = answer_llm.cited_evidence([citation(duration_id, unit='statement')],
+                                        {duration_id: ('kb', duration)})
+    assert 'Value: +122 minute (Q7727)' in evidence[0]['content']
+
     with tempfile.TemporaryDirectory(prefix='hero-answer-llm-check-') as directory:
         out = Path(directory)
         data = assets()
         submissions = {'1': prediction('The USA.'),
-                       '2': {'answers': ['United States']},
+                       '2': {'answers': ['United States'], 'citations': [deepcopy(KG_CITATION)]},
                        '3': prediction(''),
                        '4': prediction('United States', status='timeout')}
         with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
@@ -101,6 +150,10 @@ async def check():
             assert scored['metric'] == 0.4 and scored['pending_questions'] == 0
             assert fake.closed and fake.prepared[0]['prediction_text'] == 'The USA.'
             assert fake.prepared[1]['prediction_text'] == '["United States"]'
+            evidence = fake.prepared[0]['cited_evidence'][0]
+            assert evidence['source_record_id'] == KG_ID and evidence['source_type'] == 'kb'
+            assert 'United States' in evidence['content'] and 'point in time' in evidence['content']
+            assert '2020' in evidence['content'] and 'Type: KG' in evidence['context']
             assert make.call_count == 1
             assert all(set(row) == {'score', 'decision'} for row in scored['per_question'].values())
             assert scored['context']['judge_config']['response_format'] == 'binary_label'
@@ -116,6 +169,12 @@ async def check():
             gold_changed = deepcopy(data)
             gold_changed['samples']['1']['answers'][0]['label'] = 'Canada'
             assert (await answer_llm.evaluate_answer_llm(submissions, gold_changed, out / 'scored'))['pending_questions'] == 1
+            citations_changed = deepcopy(submissions)
+            citations_changed['1']['citations'] = [citation('table', unit='table_row', row_index=1)]
+            assert (await answer_llm.evaluate_answer_llm(citations_changed, data, out / 'scored'))['pending_questions'] == 1
+            source_changed = deepcopy(data)
+            source_changed['records'][KG_ID][1]['subject_label'] = 'Changed source context'
+            assert (await answer_llm.evaluate_answer_llm(submissions, source_changed, out / 'scored'))['pending_questions'] == 2
         changed_sampling = deepcopy(BASE)
         changed_sampling['generation']['llama_cpp']['sampling_profiles']['non_thinking']['temperature'] = 0.6
         with patch('navreg.config.load_config', return_value=changed_sampling):
@@ -160,7 +219,19 @@ async def check():
             assert resumed['per_question']['2'] == {'score': None, 'decision': 'pending'}
         context = scored['context']
         assert context['assets'] == data['context']
-        assert context['evaluator_version'] == 'hero-complete-answer-v3-en'
+        assert context['evaluator_version'] == 'hero-answer-evidence-v4-en'
+        assert context['judge_config']['judge_version'] == 'hero-answer-evidence-v4-en'
+        legacy_context = deepcopy(context)
+        legacy_context['evaluator_version'] = legacy_context['judge_config']['judge_version'] = 'hero-complete-answer-v3-en'
+        legacy_cache = out / 'legacy-answer-only-cache.json'
+        legacy_cache.write_text(json.dumps({'context': legacy_context, 'decisions': cache['decisions']}))
+        with patch('navreg.config.load_config', side_effect=runtime):
+            try:
+                await answer_llm.evaluate_answer_llm(submissions, data, out / 'legacy', cache_path=legacy_cache)
+            except ValueError as exc:
+                assert 'new cache path' in str(exc)
+            else:
+                raise AssertionError('Answer-only v3 decisions must not satisfy joint answer/evidence v4')
         malformed = out / 'malformed-cache.json'
         good_row = cache['decisions'][0]
         for rows in ([{**good_row, 'reason': 'Unexpected field'}],
@@ -183,6 +254,7 @@ async def check():
                 pass
             else:
                 raise AssertionError('A changed matching version must not reuse cache')
+        await check_grounding(out, data)
         await check_api(out, data)
         assert not list(out.rglob('*.jsonl'))
         for cache_path in out.rglob('answer_llm_cache.json'):
@@ -190,7 +262,75 @@ async def check():
             assert set(document) == {'context', 'decisions'}
             assert all(set(row) == {'cache_key', 'decision'} for row in document['decisions'])
             assert all(secret not in cache_path.read_text() for secret in ('fixture-secret', 'private-thinking', 'private-usage'))
-        print('PASS: whole-answer local/API binary judging, strict caches/config, full denominator, failures, no judge logs/telemetry, and backend isolation')
+        print('PASS: joint answer/evidence local/API judging, citation isolation, alternative support, strict caches/config, failures, no judge logs/telemetry, and backend isolation')
+
+
+async def check_grounding(out, data):
+    class SupportJudge(FakeGenerator):
+        async def generate(self, payload, seed, request_id):
+            # The fake checks both inputs independently; gold labels alone cannot establish support.
+            correct = payload['prediction_text'] in ('USA', 'United States')
+            supported = any('United States' in evidence['content'] for evidence in payload['cited_evidence'])
+            return {'status': 'completed', 'final_response_text': 'equivalent' if correct and supported else 'different'}
+
+    table_row = lambda index: citation('table', unit='table_row', row_index=index)
+    info_field = lambda occurrence: citation('alternative-info', unit='infobox_field',
+                                            field='Country', field_occurrence=occurrence)
+    submissions = {
+        '1': prediction('USA', citations=[]),
+        '2': prediction('USA', citations=[table_row(0)]),
+        '3': prediction('USA', citations=[table_row(1)]),
+        '4': prediction('USA', citations=[info_field(0)]),
+        '5': prediction('USA', citations=[table_row(1), info_field(0)]),
+        '6': prediction('Canada'),
+        '7': prediction('USA', citations=[citation('table', unit='whole_table')]),
+        '8': prediction('USA', citations=[citation('alternative-info', unit='infobox_row', row_index=2)]),
+        '9': prediction('USA', citations=[info_field(1)]),
+        '10': {'status': 'completed', 'answer_text': 'USA'},
+    }
+    fake = SupportJudge({})
+    with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=fake):
+        result = await answer_llm.evaluate_answer_llm(submissions, data, out / 'grounding', execute=True)
+    assert result['metric'] == 1 and result['pending_questions'] == 0
+    for qid in ('1', '2', '6', '9', '10'):
+        assert result['per_question'][qid] == {'score': 0, 'decision': 'different'}
+    for qid in ('3', '4', '5', '7', '8'):
+        assert result['per_question'][qid] == {'score': 1, 'decision': 'equivalent'}
+    payloads = {payload['question_id']: payload for payload in fake.prepared}
+    assert set(payloads) == set(submissions) - {'1', '10'}
+    unsupported_row = payloads['2']['cited_evidence'][0]
+    assert 'Canada' in unsupported_row['content']
+    assert 'United States' not in unsupported_row['content'] + unsupported_row['context']
+    assert all(word in unsupported_row['context'] for word in ('Film A', 'Production', 'Title', 'Country'))
+    alternative = payloads['4']['cited_evidence'][0]
+    assert alternative['source_record_id'] == 'alternative-info' and alternative['source_type'] == 'info'
+    assert 'United States' in alternative['content'] and 'Canada' not in alternative['content']
+    assert data['gold']['4'] == {} and data['citation_maps']['4'] == {}
+    assert [entry['source_record_id'] for entry in payloads['5']['cited_evidence']] == ['table', 'alternative-info']
+    whole_table = payloads['7']['cited_evidence'][0]
+    assert whole_table['selector']['unit'] == 'whole_table'
+    assert 'Canada' in whole_table['content'] and 'United States' in whole_table['content']
+    caption = payloads['8']['cited_evidence'][0]
+    assert 'United States set' in caption['content'] and 'Country:' not in caption['content']
+    assert 'Canada' in payloads['9']['cited_evidence'][0]['content']
+    assert 'United States' not in payloads['9']['cited_evidence'][0]['content']
+
+    with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
+        missing = await answer_llm.evaluate_answer_llm({'1': prediction('USA', citations=[])}, data,
+                                                      out / 'missing-citations', execute=True)
+        assert missing['metric'] == 0 and missing['pending_questions'] == 0
+        make.assert_not_called()
+        for invalid in (citation('table', unit='table_row', row_index=100),
+                        citation('missing', unit='statement'),
+                        citation('alternative-info', unit='infobox_field', field='Country', field_occurrence=9)):
+            try:
+                await answer_llm.evaluate_answer_llm({'1': prediction('USA', citations=[invalid])}, data,
+                                                     out / 'invalid-citation', execute=True)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError('Invalid citation must be rejected before model judging')
+        make.assert_not_called()
 
 
 async def check_api(out, data):
@@ -211,6 +351,7 @@ async def check_api(out, data):
                 assert request.url.path == '/v1/responses' and payload['max_output_tokens'] == 64
                 assert payload['tools'] == [] and payload['tool_choice'] == 'none' and payload['store'] is False
                 assert len(payload['input']) == 2
+                check_api_evidence(json.loads(payload['input'][1]['content']))
                 return httpx.Response(200, json={'id': 'response', 'model': 'fixture-model', 'status': 'completed',
                     'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': 'equivalent'}]}],
                     'usage': {'input_tokens': 17, 'output_tokens': 2, 'total_tokens': 19}})
@@ -218,6 +359,7 @@ async def check_api(out, data):
             assert request.headers['anthropic-version'] == '2026-10-21'
             assert isinstance(payload['system'], str) and len(payload['messages']) == 1
             assert payload['messages'][0]['role'] == 'user'
+            check_api_evidence(json.loads(payload['messages'][0]['content']))
             return httpx.Response(200, json={'id': 'message', 'model': 'fixture-model', 'stop_reason': 'end_turn',
                 'content': [{'type': 'thinking', 'thinking': 'private-thinking'}, {'type': 'text', 'text': 'equivalent'}],
                 'usage': {'input_tokens': 10, 'cache_creation_input_tokens': 3, 'cache_read_input_tokens': 4,
@@ -296,5 +438,14 @@ async def check_api(out, data):
                 assert (status == 529 and error.retryable) or (status == 200 and str(error) == 'invalid_api_response')
             finally:
                 await generator.close()
+
+
+def check_api_evidence(payload):
+    assert payload['prediction_text'] == 'USA' and payload['gold_answer_items'] == ['United States']
+    evidence = payload['cited_evidence']
+    assert len(evidence) == 1 and evidence[0]['source_record_id'] == KG_ID
+    assert evidence[0]['selector'] == {'unit': 'statement'}
+    assert all(value in evidence[0]['content'] for value in ('Film A', 'United States', 'point in time', '2020'))
+
 
 asyncio.run(check())

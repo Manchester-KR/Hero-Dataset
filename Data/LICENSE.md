@@ -2,7 +2,7 @@
 
 Beiyu Xu, University of Manchester, makes the newly contributed question rewrites, reviewed answers, evidence annotations, and dataset compilation contributions in Hero Dataset available under the [Creative Commons Attribution 4.0 International license (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/) ([legal text](https://creativecommons.org/licenses/by/4.0/legalcode); SPDX: `CC-BY-4.0`). This grant covers the rights in these contributions; it does not replace the licenses of underlying third-party material.
 
-When redistributing these contributions, retain appropriate attribution, a link to the license, and an indication of changes. Credit Hero Dataset to **Beiyu Xu, University of Manchester**, and retain the upstream attribution below. Repository code has a separate licensing status in [LICENSE](../LICENSE).
+When redistributing these contributions, retain appropriate attribution, a link to the license, and an indication of changes. Credit Hero Dataset to **Beiyu Xu, University of Manchester**, and retain the upstream attribution below. Repository code is licensed separately under the MIT License in [LICENSE](../LICENSE).
 
 ## CompMix and CompMix-IR
 

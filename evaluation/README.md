@@ -13,7 +13,7 @@ The Gold binding is `human-curated-final500-2026-11-25-atomic-kg-v1.0.0`. Use a 
 | `score.py` | Offline input validation and retrieval/answer-set scoring |
 | `answer_matcher.py` | Strict answer-text extraction and normalization |
 | `run.py` | Evaluation CLI and optional Answer LLM orchestration |
-| `answer_llm.py`, `judge.py`, `answer_llm_prompt.txt` | Complete-answer judge, local/API backends, and reusable cache |
+| `answer_llm.py`, `judge.py`, `answer_llm_prompt.txt` | Joint answer-and-evidence judge, local/API backends, and reusable cache |
 | `summarize.py` | Per-run efficiency accounting |
 
 Run from the repository root. A new metrics output directory must be absent or empty:
@@ -71,7 +71,7 @@ This example cites the released original-language statement for Encanto. A compl
 - `retrieved_record_ids`: up to 100 unique corpus IDs in ranked order. Use atomic KG `record_uid` and complete table/infobox `evidence_id`, retaining suffixes such as `@occ`. Invalid IDs or duplicate ranks reject the submission; ranks are not repaired.
 - `answers`: independent answer texts, supplied as strings or answer objects. F1/EM compare their text with QA gold labels; IDs do not establish aliases.
 - `answer_text`: optional complete final answer string for Answer LLM. If absent, the evaluator renders `answers`. It does not change F1/EM. Do not include reasoning text.
-- `citations`: source IDs with valid fine-grained selectors, without a count limit. They need not occur in the ranking and are checked as diagnostics.
+- `citations`: source IDs with valid fine-grained selectors, without a count limit. They need not occur in the ranking. Answer LLM resolves their actual contents and checks support jointly with answer correctness; a nonempty answer without citations scores zero on this metric.
 - `status`: `completed`, `failed`, `timeout`, or `refused`. Non-completed and missing predictions receive zero on answer metrics. Retrieval still scores any retained legal ranking independently of generation status; missing or empty rankings score zero.
 
 Failures must remain structurally valid. The baseline retains legal rankings and writes empty answer/citation arrays on failure.
@@ -86,7 +86,7 @@ Selectors use zero-based positions:
 | Infobox field | `{"unit":"infobox_field","field":"Language","field_occurrence":0}`; optional `row_index` must agree |
 | Image-caption row | `{"unit":"infobox_row","row_index":0}`, indexed in stored `rows` |
 
-A whole-table citation is structurally legal for any corpus table, but a method may return it only when the complete table was visible; retain that context in traces. Legal references outside this question's registered Gold appear in `unconfirmed_citation_keys`, without an extra penalty or an automatic false-evidence judgment. Row, table, field, and caption selectors remain distinct.
+A whole-table citation is structurally legal for any corpus table, but a method may return it only when the complete table was visible; retain that context in traces. Legal references outside this question's registered Gold appear in `unconfirmed_citation_keys`; they remain eligible for Answer LLM judging based on their contents, without automatic rejection for missing a Gold match. Row, table, field, and caption selectors remain distinct.
 
 ## Quality metrics
 
@@ -100,7 +100,7 @@ All ten columns are computed per question, macro-averaged over the fixed 500 que
 | MRR | `MRR@100` | Reciprocal rank of the first Gold record within 100; otherwise 0 |
 | Answer Set F1 | `Answer Set F1` | `2 * overlap / (predicted_count + gold_count)` for normalized text sets |
 | Answer Set EM | `Answer Set EM` | 1 when normalized predicted/gold text sets are equal; otherwise 0 |
-| Answer LLM | `Answer LLM` | Complete predicted answer equivalent to all gold answer labels: 1; different: 0 |
+| Answer LLM | `Answer LLM` | Complete answer matches all gold answers AND the cited evidence supports every answer under the question's conditions: 1; either check fails: 0 |
 
 Useful-evidence labels are not guaranteed exhaustive: unregistered sources can still be valid. Precision/Recall measure agreement with registered records, not proof completeness. Retrieving a table/infobox parent does not establish that all of its units support the answer. Canonical KG content is disjoint across collections, but qualifier variants or semantically equivalent facts can still support an answer. The schema does not specify required proof combinations, so Sufficiency and Grounded EM remain unavailable; retrieving or citing every Gold unit is not a substitute.
 
@@ -112,13 +112,15 @@ There is no alias lookup, ID matching, numeric/date parsing, or unit conversion.
 
 ### Answer LLM
 
-This is the only model-based metric. The selected local Qwen or API model receives the question, the complete prediction text, and all QA gold answer labels. It returns only raw `equivalent` or `different`, without JSON or a reason. Missing/extra answers and semantic uncertainty produce `different` (0). The judge does not retrieve evidence or assign grounding credit.
+This is the only model-based metric. The selected local Qwen or API model receives the question, the complete prediction text, all QA gold answer labels, and the contents actually identified by the prediction's citations. It returns only raw `equivalent` or `different`, without JSON or a reason. `equivalent` requires both complete answer correctness and evidence that jointly supports all answers and necessary intermediate facts under the question's conditions. Each citation must contribute valid support; redundant or alternative support is allowed. Missing/extra answers, unrelated or insufficient evidence, wrong conditions, and semantic uncertainty produce `different` (0). Empty answers, missing predictions, unsuccessful predictions, and nonempty answers without citations score zero without a judge call.
+
+Citation contents are read from the frozen public corpus. A KG citation includes its complete statement and qualifiers; a table-row citation includes only that row with its headers and source context; a whole-table citation includes every row; an infobox citation includes only the selected field or caption with page and heading context. Entity, property, and unit labels come from the public corpus registry used by the source serializers. The judge does not receive uncited rows or fields, registered Gold evidence, or collection labels to fill support gaps. It does not retrieve additional sources or use external knowledge. Unregistered valid alternatives may pass. This is a model-based assessment of support, not a proof-completeness guarantee or a replacement for Gold-based Sufficiency/Grounded EM.
 
 The local judge reuses the method’s `non_thinking` sampling profile: `enable_thinking=false`, `do_sample=true`, temperature 0.7, top-p 0.8, top-k 20, min-p 0, presence penalty 1.5, and repetition penalty 1.0. Seed is fixed to 0; judge output is capped at 16 tokens, within the runtime budgets. Sampling settings are bound to the decision cache; changing them requires a fresh cache context.
 
 Operational errors, timeouts, and invalid output remain pending with `null` scores; inability to run a judge is not an incorrect answer. If a completed question remains unresolved, aggregate Answer LLM is `null`; retrieval and F1/EM remain available. Missing or failed method predictions still contribute zero in the full denominator.
 
-Cache context binds the question, prediction, gold, prompt/version, backend, model, and runtime configuration. Different contexts cannot reuse decisions. Compare Answer LLM results only with the same judge configuration; a GPT, Claude, or Qwen score is not interchangeable with another judge's score. Only judge context and binary decisions are cached; judge calls, tokens, time, and cost statistics are not logged.
+Cache context binds the question, prediction, gold answers, selected citation contents and context, corpus fingerprint, prompt/version, backend, model, and runtime configuration. Pair keys are SHA-256 hashes of this complete judgment input. Judge version `hero-answer-evidence-v4-en` and scorer `hero-quality-scorer-v11` distinguish this joint metric from the former answer-only metric. Old caches are rejected; use a fresh cache path or run directory and recompute Answer LLM. The dataset remains v1.0.0 because its contents have not changed. Compare Answer LLM results only with the same metric version and judge configuration; scores from the old answer-only rule or another judge are not interchangeable. Only judge context and binary decisions are cached; judge calls, tokens, time, and cost statistics are not logged.
 
 ## Outputs and self-checks
 

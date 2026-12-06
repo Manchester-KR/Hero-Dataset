@@ -1,13 +1,51 @@
-"""Binary complete-answer judgments using local Qwen or a configured API model."""
+"""Joint answer-correctness and cited-evidence judgments with a local/API model."""
+import hashlib
 import json
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
-from score import HERE, canonical
+from score import HERE, canonical, resolve_citation
 
 
 ANSWER_LLM_REQUEST_TIMEOUT_SECONDS = 60
+JUDGE_VERSION = 'hero-answer-evidence-v4-en'
+
+
+def cited_evidence(citations, records, labels=None):
+    """Render only cited units, retaining the context needed to interpret them."""
+    from navreg.prepare import RENDERERS, build_labels
+
+    if labels is None:
+        labels = build_labels(lambda: (({'source': source}, parent) for source, parent in records.values()))
+
+    documents, seen, evidence = {}, set(), []
+    for citation in citations:
+        key = resolve_citation(citation, records)
+        if key in seen:
+            continue
+        seen.add(key)
+        rid = citation['source_record_id']
+        source, parent = records[rid]
+        if rid not in documents:
+            documents[rid] = (RENDERERS[source](rid, parent, labels) if source == 'kb'
+                              else RENDERERS[source](rid, parent))
+        document = documents[rid]
+        if citation['selector']['unit'] == 'whole_table':
+            selected = document['units']
+        else:
+            selected = [unit for unit in document['units'] if unit['selector'] is not None
+                        and resolve_citation({'source_record_id': rid, 'selector': unit['selector']}, records) == key]
+        if not selected:
+            raise ValueError('citation has no renderable source content: ' + rid)
+        context = document['context_text']
+        if source == 'info':
+            headings = [unit['text'] for unit in document['units'] if unit['metadata']['row_type'] == 'header']
+            if headings:
+                context += '\nInfobox headings (context only):\n' + '\n'.join(headings)
+        evidence.append({'source_record_id': rid, 'source_type': source, 'selector': citation['selector'],
+                         'context': context, 'content': '\n'.join(unit['text'] for unit in selected)})
+    return evidence
 
 
 def api_config(path):
@@ -67,10 +105,10 @@ async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None
     else:
         raise ValueError('Answer LLM backend must be local or api')
     context = {
-        'evaluator_version': 'hero-complete-answer-v3-en',
+        'evaluator_version': JUDGE_VERSION,
         'assets': assets['context'],
         'judge_prompt': (HERE / 'answer_llm_prompt.txt').read_text(encoding='utf-8'),
-        'judge_config': {**judge_config, 'judge_version': 'hero-complete-answer-v3-en', 'status': 'frozen',
+        'judge_config': {**judge_config, 'judge_version': JUDGE_VERSION, 'status': 'frozen',
                          'backend': backend, 'response_format': 'binary_label'},
     }
     try:
@@ -80,7 +118,7 @@ async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None
             decisions = load_judgments(cache_path, context)
     except ValueError as exc:
         raise ValueError('Answer LLM cache context differs or is invalid; use a new cache path: ' + str(cache_path)) from exc
-    results, pending = {}, []
+    results, pending, source_labels = {}, [], None
     for qid in assets['gold']:
         row = submissions.get(qid)
         if row is None or row.get('status', 'completed') != 'completed':
@@ -93,13 +131,18 @@ async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None
                       answer.get('text') or answer.get('label') or answer.get('canonical_id') or answer.get('id', '')
                       for answer in row.get('answers', [])]
             text = canonical(labels) if labels else ''
-        if not text.strip():
+        if not text.strip() or not row.get('citations'):
             results[qid] = {'score': 0, 'decision': 'different'}
             continue
+        if source_labels is None:
+            from navreg.prepare import build_labels
+            source_labels = build_labels(lambda: (({'source': source}, parent)
+                                                   for source, parent in assets['records'].values()))
         pair = {'question_id': qid, 'question': assets['samples'][qid]['question'],
                 'prediction_text': text,
-                'gold_answer_items': [answer['label'] for answer in assets['samples'][qid]['answers']]}
-        key = canonical({'context': context, 'pair': pair})
+                'gold_answer_items': [answer['label'] for answer in assets['samples'][qid]['answers']],
+                'cited_evidence': cited_evidence(row['citations'], assets['records'], source_labels)}
+        key = hashlib.sha256(canonical({'context': context, 'pair': pair}).encode('utf-8')).hexdigest()
         pending.append({'cache_key': key, **pair})
     unresolved = [pair for pair in pending if decisions.get(pair['cache_key'], {}).get('decision')
                   not in ('equivalent', 'different')]

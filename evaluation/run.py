@@ -69,7 +69,7 @@ async def main_async():
     parser.add_argument('--output-dir', type=Path)
     parser.add_argument('--data-dir', type=Path, default=DEFAULT_DATA)
     parser.add_argument('--run-dir', type=Path)
-    parser.add_argument('--answer-llm', action='store_true', help='Evaluate complete answers with the selected judge')
+    parser.add_argument('--answer-llm', action='store_true', help='Judge complete answers and their cited evidence jointly')
     parser.add_argument('--answer-llm-backend', choices=['local', 'api'], default='local')
     parser.add_argument('--answer-llm-config', type=Path, help='Local runtime YAML, or API judge JSON when backend=api')
     args = parser.parse_args()

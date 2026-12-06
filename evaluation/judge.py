@@ -1,4 +1,4 @@
-"""Binary whole-answer judgments and reusable decisions, without judge telemetry."""
+"""Binary answer-and-evidence judgments and reusable decisions, without telemetry."""
 import asyncio
 import json
 import fcntl
