@@ -9,6 +9,8 @@ This baseline adapts the BM25 + FiD comparison in [UniHGKR §6.4 and Table 6](ht
 
 ## Setup
 
+The [reproducibility guide](../../reproducibility/README.md) records the exact RTX A6000 environment, shared dependency locks, and pinned tokenizer revision used for the K=100 run.
+
 Run commands from the Hero repository root. Use the Hero environment with Python 3.11, PyTorch and SentencePiece. The reader uses the T5 implementation in Transformers 5.20.2. Install the extra packages into a project-local target.
 
 ```bash

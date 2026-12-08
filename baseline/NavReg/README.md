@@ -2,13 +2,13 @@
 
 NavReg implements the Hero Dataset Naive RAG baseline: fixed serialization of KG, table, and infobox sources; native-tokenizer chunking; BGE Large dense embeddings; one unified dense index; one retrieval pass; and LLM answers with citations. There is no reranker.
 
-The implementation includes serialization, GPU embedding/Faiss, full-source restoration, Qwen/Transformers and OpenAI Responses generation, failure recording, resume, and evaluation. The local baseline uses a pinned BGE Large encoder and NF4 Qwen checkpoint. Full 500-question results and dataset-wide large-K context feasibility remain unverified. Verification artifacts are not published.
+The implementation includes serialization, GPU embedding and Faiss, full-source restoration, local llama.cpp and OpenAI Responses generation, failure recording, resume, and evaluation. The local baseline uses pinned BGE Large embeddings, the Qwen UD-Q4_K_M GGUF checkpoint, and Q8_0 KV.
 
 Method rules are in `configs/method.yml` relative to this directory. Runtime paths and token budgets are in the repository's `configs/runtime.yml`; relative paths resolve from that configuration file's directory.
 
 ## Environment and serialization
 
-Use Conda `Hero` with Python 3.11. `environment.yml` specifies PyTorch 2.14.0 with CUDA 12.6, Transformers 5.20.2, NumPy 2.3.5, CUDA 12.9 GPU Faiss, and GCC/G++ 14. The CUDA/PyTorch/Faiss builds must match the target GPU; token budgets must be measured on that GPU. The API adapter uses HTTPX directly and does not require the OpenAI SDK.
+Use Conda `Hero` with Python 3.11. The [reproducibility guide](../../reproducibility/README.md) pins every recorded package and documents the A6000 driver, CUDA components, and native worker build. The compact `environment.yml` specifies the main dependencies. The API adapter uses HTTPX directly.
 
 ```bash
 conda env create -f baseline/NavReg/environment.yml
@@ -16,9 +16,9 @@ conda activate Hero
 python -m pip install -e baseline/NavReg
 ```
 
-To upgrade an existing environment, activate `Hero` and rerun `python -m pip install -e baseline/NavReg`. Conda activation supplies GCC and `CC` for Triton compilation. The first generation on the target GPU compiles and warms its Triton kernels; use a small debug run with a fitting input budget before timing an experiment. Set `TRITON_CACHE_DIR` to a writable, persistent directory to retain that cache. Reuse requires a matching GPU architecture and software environment; A100/H100 must compile their own kernels instead of using compiled RTX 5090 binaries.
+The reference llama.cpp CUDA backend was compiled for the RTX A6000 at SM 8.6. Use the build instructions in the reproducibility guide for that GPU. Run a small debug job on the target GPU to check the loaded backend and the input budget before timing a full experiment.
 
-Install [Hero Dataset v1.0.0](https://zenodo.org/records/24781138), the initial release published on 3 December 2026, using the [data instructions](../../Data/README.md). A Git clone includes no dataset JSONL files. Baseline inference was not run for this release. Run from the repository root:
+Install [Hero Dataset v1.0.0](https://zenodo.org/records/24781138), the initial release published on 3 December 2026, using the [data instructions](../../Data/README.md). The dataset JSONL files are distributed through Zenodo. Run from the repository root:
 
 ```bash
 bash scripts/prepare_data.sh --output-dir outputs/serialized/navreg-fixed-serialization-v3

@@ -2,6 +2,8 @@
 
 Hero Dataset is a question-answering benchmark over knowledge graphs, tables, and infoboxes.
 
+The [baseline reproducibility guide](reproducibility/README.md) records the reference hardware, driver, CUDA builds, pinned dependencies, model artifacts, and K=100 run commands.
+
 **v1.0.0 — official release, published 3 December 2026 on [Zenodo](https://zenodo.org/records/24781138), DOI [10.5281/zenodo.24781138](https://doi.org/10.5281/zenodo.24781138).** The dataset contains 500 human-confirmed questions, 665 answer items, and 2,291 confirmed golden evidence uses. Each KG record is one complete statement with all qualifiers and a content-derived ID.
 
 Future compatible corrections use `1.0.x`, compatible additions use `1.x`, and breaking schema or benchmark changes require a new major version.
