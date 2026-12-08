@@ -1,6 +1,6 @@
 # Reproducing the Hero Dataset baselines
 
-This guide records the software and hardware used for the local NavReg and BM25 + FiD experiments on Hero Dataset v1.0.0. The package locks and driver inspection were captured on 8 December 2026 from the server used for the experiments. The archived NavReg runtime also records the GPU model, GPU memory, PyTorch build, CUDA version, model revisions, and generation settings. Install the three public dataset components using the [data instructions](../Data/README.md) and use the same dataset for retrieval and evaluation.
+This guide records the software and hardware used for the local Naive RAG and BM25 + FiD experiments on Hero Dataset v1.0.0. The package locks and driver inspection were captured on 8 December 2026 from the server used for the experiments. The archived Naive RAG runtime also records the GPU model, GPU memory, PyTorch build, CUDA version, model revisions, and generation settings. Install the three public dataset components using the [data instructions](../Data/README.md) and use the same dataset for retrieval and evaluation.
 
 ## Hardware and CUDA
 
@@ -38,13 +38,13 @@ export PYTHONPATH="$PWD/outputs/bm25/deps${PYTHONPATH:+:$PYTHONPATH}"
 
 | Use | Artifact | Pinned revision or checksum |
 | --- | --- | --- |
-| NavReg retriever | `BAAI/bge-large-en-v1.5` model and tokenizer | `d4aa6901d3a41ba39fb536a557fa166f842b0e09` |
-| NavReg generator and local Answer LLM judge | `unsloth/Qwen3.8-27B-GGUF`, file `Qwen3.8-27B-UD-Q4_K_M.gguf` | Revision `4af51b3542f775b0a8e4b310bfb3f17e01c306c9`. SHA-256 `1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529` |
+| Naive RAG retriever | `BAAI/bge-large-en-v1.5` model and tokenizer | `d4aa6901d3a41ba39fb536a557fa166f842b0e09` |
+| Naive RAG generator and local Answer LLM judge | `unsloth/Qwen3.8-27B-GGUF`, file `Qwen3.8-27B-UD-Q4_K_M.gguf` | Revision `4af51b3542f775b0a8e4b310bfb3f17e01c306c9`. SHA-256 `1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529` |
 | Qwen tokenizer and generation metadata | `Qwen/Qwen3.8-27B` | `37561816e66b5b9153b1b64c10968c18c1e6f4a0` |
 | BM25 + FiD tokenizer | `google-t5/t5-base` | `a9723ea7f1b39c1eae772870f3b547bf6ef7e6c1` |
 | BM25 + FiD reader | CONVINSE ConvMix FiD checkpoint `convinse/fid/best_dev` | `pytorch_model.bin` SHA-256 `2eb0bab61cb202580f7051924fc122dce0c4f667a8975c5fe520c12464748f4a`. `config.json` SHA-256 `ca329cacca342681a305e4d9937227b38087f5081fa92618e03066e25695fa73` |
 
-NavReg downloads the pinned BGE revision when building the index. Install Qwen at the locations used by [the runtime configuration](../configs/runtime.yml). Download the CONVINSE checkpoint as described in the [BM25 + FiD instructions](../baseline/BM25/README.md).
+Naive RAG downloads the pinned BGE revision when building the index. Install Qwen at the locations used by [the runtime configuration](../configs/runtime.yml). Download the CONVINSE checkpoint as described in the [BM25 + FiD instructions](../baseline/BM25/README.md).
 
 ```bash
 hf download unsloth/Qwen3.8-27B-GGUF Qwen3.8-27B-UD-Q4_K_M.gguf \
@@ -56,7 +56,7 @@ hf download google-t5/t5-base config.json spiece.model tokenizer.json \
   --revision a9723ea7f1b39c1eae772870f3b547bf6ef7e6c1 --local-dir models/t5-base-tokenizer
 ```
 
-## NavReg native runtime on the RTX A6000
+## Naive RAG native runtime on the RTX A6000
 
 The reference runtime uses the shared `libllama` and `libggml` libraries from the [llama.cpp b13006 Linux x64 CUDA 12 release](https://github.com/ggml-org/llama.cpp/releases/tag/b13006). It loads a separately compiled `libggml-cuda.so` from the same source revision. The GPU backend links to the CUDA 12.6 runtime libraries in the [native toolchain lock](navreg-cuda126-toolchain-conda-linux-64.lock) and the host NVIDIA driver. Restore the toolchain, verify the source and release archive, and build the GPU backend and the repository's worker.
 
@@ -99,9 +99,9 @@ cp "$build/bin/libggml-cuda.so" "$runtime/lib/libggml-cuda.so"
 
 ## K=100 reference settings
 
-NavReg generation used repository commit `63d642c644226ae5a96e451f35018c6f07d8d2bb`. BM25 + FiD uses the baseline published in `475b516d95665e0e6d22c2861fd6bf4429bfb3e9`. Both saved prediction sets were scored with the evaluation code in `475b516d95665e0e6d22c2861fd6bf4429bfb3e9` using `hero-quality-scorer-v12` and the local `hero-answer-evidence-v5-en` judge. Use a fresh run directory when comparing with the joint answer-and-evidence judge.
+Naive RAG generation used repository commit `63d642c644226ae5a96e451f35018c6f07d8d2bb`. BM25 + FiD uses the baseline published in `475b516d95665e0e6d22c2861fd6bf4429bfb3e9`. Both saved prediction sets were scored with the evaluation code in `475b516d95665e0e6d22c2861fd6bf4429bfb3e9` using `hero-quality-scorer-v12` and the local `hero-answer-evidence-v5-en` judge. Use a fresh run directory when comparing with the joint answer-and-evidence judge.
 
-- **NavReg.** BGE Large with 512-token inputs, 10% overlap, normalized float32 embeddings, and exact FAISS inner-product retrieval. Restore and deduplicate full parent records from the first 100 chunks. Use a 262,144-token context, a 231,424-token input budget, the non-thinking 2,048-token output budget, Q8_0 K/V, and the 10,240-token llama.cpp micro-batch. The run seed is `20261201`. Sampling settings are pinned in [the method configuration](../baseline/NavReg/configs/method.yml).
+- **Naive RAG.** BGE Large with 512-token inputs, 10% overlap, normalized float32 embeddings, and exact FAISS inner-product retrieval. Restore and deduplicate full parent records from the first 100 chunks. Use a 262,144-token context, a 231,424-token input budget, the non-thinking 2,048-token output budget, Q8_0 K/V, and the 10,240-token llama.cpp micro-batch. The run seed is `20261201`. Sampling settings are pinned in [the method configuration](../baseline/NavReg/configs/method.yml).
 - **BM25 + FiD.** BM25Okapi over evidence units. Select the highest-scoring 100 and deduplicate in rank order. Use every remaining input with a 200-token per-evidence cap, encoder batches of 16, and greedy generation with `max_length=50`. The archived profiling run used seed `20261201`. Its timing included input formatting and tokenization. The current reader records model computation plus output detokenization under the shared local timing protocol.
 
 ```bash

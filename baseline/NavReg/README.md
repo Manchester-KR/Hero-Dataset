@@ -1,6 +1,6 @@
-# NavReg: Naive RAG baseline
+# Naive RAG baseline
 
-NavReg implements the Hero Dataset Naive RAG baseline: fixed serialization of KG, table, and infobox sources; native-tokenizer chunking; BGE Large dense embeddings; one unified dense index; one retrieval pass; and LLM answers with citations. There is no reranker.
+The Hero Dataset Naive RAG baseline uses fixed serialization of KG, table, and infobox sources; native-tokenizer chunking; BGE Large dense embeddings; one unified dense index; one retrieval pass; and LLM answers with citations. There is no reranker.
 
 The implementation includes serialization, GPU embedding and Faiss, full-source restoration, local llama.cpp and OpenAI Responses generation, failure recording, resume, and evaluation. The local baseline uses pinned BGE Large embeddings, the Qwen UD-Q4_K_M GGUF checkpoint, and Q8_0 KV.
 
@@ -113,7 +113,7 @@ Example `provenance` records review status, original IDs, selectors, and upstrea
 | `llama_cpp` | `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M`, llama.cpp b13006 with a native SM 8.6 CUDA backend and Q8_0 KV |
 | `openai_api` | `gpt-6-luna`, OpenAI Responses |
 
-The server runtime selects `llama_cpp` in `configs/runtime.yml`. Its model weights and both KV caches stay on GPU. NavReg renders the same pinned Qwen template and applies the same sampling and reasoning budgets. The local worker is loaded once for a run and clears the previous request's context before each new prompt. The worker source is in `native/llama_q8_worker.cpp`; build it against the pinned llama.cpp libraries and set the model, worker and library paths in the runtime configuration. The CUDA log is saved under the run directory. The default uses a 10,240-token logical batch and micro-batch and computes logits only at the final input position during prefill. These settings were checked on the complete 226,297-token Hero-Dataset item 2138.
+The server runtime selects `llama_cpp` in `configs/runtime.yml`. Its model weights and both KV caches stay on GPU. Naive RAG renders the same pinned Qwen template and applies the same sampling and reasoning budgets. The local worker is loaded once for a run and clears the previous request's context before each new prompt. The worker source is in `native/llama_q8_worker.cpp`; build it against the pinned llama.cpp libraries and set the model, worker and library paths in the runtime configuration. The CUDA log is saved under the run directory. The default uses a 10,240-token logical batch and micro-batch and computes logits only at the final input position during prefill. These settings were checked on the complete 226,297-token Hero-Dataset item 2138.
 
 The local runtime uses only the `UD-Q4_K_M` GGUF weights and Q8_0 KV. The Qwen team tokenizer and generation metadata are pinned to revision `37561816e66b5b9153b1b64c10968c18c1e6f4a0`; install just the tokenizer files, the chat template, and `generation_config.json` at `generation.llama_cpp.tokenizer_path`.
 
