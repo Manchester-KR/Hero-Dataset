@@ -31,7 +31,7 @@ def _snak(snak, property_id=None):
     return {key: value for key, value in snak.items() if key != 'hash'}
 
 
-def _identity(target, include_qualifiers):
+def _identity(target):
     if not isinstance(target, dict) or not isinstance(target.get('subject_qid'), str) or not re.fullmatch(
             r'Q[1-9]\d*', target['subject_qid']):
         raise ValueError('statement requires its exact subject QID')
@@ -42,29 +42,23 @@ def _identity(target, include_qualifiers):
     if target.get('pid') != main['property']:
         raise ValueError('pid disagrees with raw mainsnak property')
     identity = {'subject_qid': target['subject_qid'], 'mainsnak': main}
-    if include_qualifiers:
-        qualifiers = statement.get('qualifiers', {})
-        if not isinstance(qualifiers, dict):
-            raise ValueError('raw qualifiers must be an object')
-        normalized = {}
-        for pid, snaks in qualifiers.items():
-            if not isinstance(snaks, list):
-                raise ValueError('raw qualifier snaks must be an array')
-            # Hashes and repeated identical snaks describe occurrences, not extra constraints.
-            values = sorted({canonical(_snak(snak, pid)) for snak in snaks})
-            if values:
-                normalized[pid] = [json.loads(value) for value in values]
-        identity['qualifiers'] = normalized
+    qualifiers = statement.get('qualifiers', {})
+    if not isinstance(qualifiers, dict):
+        raise ValueError('raw qualifiers must be an object')
+    normalized = {}
+    for pid, snaks in qualifiers.items():
+        if not isinstance(snaks, list):
+            raise ValueError('raw qualifier snaks must be an array')
+        # Hashes and repeated identical snaks describe occurrences, not extra constraints.
+        values = sorted({canonical(_snak(snak, pid)) for snak in snaks})
+        if values:
+            normalized[pid] = [json.loads(value) for value in values]
+    identity['qualifiers'] = normalized
     return hashlib.sha256(canonical(identity).encode('utf-8')).hexdigest()
 
 
 def statement_identity(target):
-    return 'kg:sha256:' + _identity(target, True)
-
-
-def statement_group_identity(target):
-    """Group identical subject/mainsnak values while retaining qualifier variants."""
-    return 'kg-spo:sha256:' + _identity(target, False)
+    return 'kg:sha256:' + _identity(target)
 
 
 def validate_atomic_record(row):

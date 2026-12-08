@@ -58,6 +58,30 @@ async def check():
         api_config = directory / 'api.json'
         api_config.write_text('{}')
         with patch.object(run, 'load_assets', return_value=assets), patch.object(answer_llm, 'evaluate_answer_llm', new_callable=AsyncMock, return_value=judged) as judge_call:
+            with patch.object(sys, 'argv', ['run.py', '--predictions', str(predictions), '--output-dir', str(directory / 'offline'),
+                                            '--answer-llm', '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]), redirect_stdout(io.StringIO()):
+                assert await run.main_async() == 0
+            assert json.loads((directory / 'offline/summary.json').read_text())['metrics']['Answer LLM'] == 100
+            original_outputs = {path.name: path.read_bytes() for path in (directory / 'offline').iterdir()}
+            other_predictions = directory / 'other-predictions.jsonl'
+            other_predictions.write_bytes(predictions.read_bytes())
+            changed_assets = deepcopy(assets)
+            changed_assets['context']['data_fingerprint'] = 'different-data'
+            unrelated = directory / 'unrelated'
+            unrelated.mkdir()
+            (unrelated / 'summary.json').write_text('unrelated output')
+            for source, output, data in ((other_predictions, directory / 'offline', assets),
+                                         (predictions, directory / 'offline', changed_assets),
+                                         (predictions, unrelated, assets)):
+                with patch.object(run, 'load_assets', return_value=data):
+                    try:
+                        await run.evaluate_predictions(source, output)
+                    except ValueError as exc:
+                        assert 'output directory' in str(exc)
+                    else:
+                        raise AssertionError('Existing output directories require matching input and data bindings')
+            assert original_outputs == {path.name: path.read_bytes() for path in (directory / 'offline').iterdir()}
+            assert (unrelated / 'summary.json').read_text() == 'unrelated output'
             result = await run.evaluate_predictions(predictions, directory / 'api', answer_llm=True,
                                                      answer_llm_backend='api', answer_llm_runtime=api_config)
             assert result['metrics']['Answer LLM'] == 100

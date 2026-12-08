@@ -148,12 +148,8 @@ async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None
     unresolved = [pair for pair in pending if decisions.get(pair['cache_key'], {}).get('decision')
                   not in ('equivalent', 'different')]
     if execute and unresolved:
-        from judge import adjudicate, load_judgments
-        try:
-            decisions.update(await adjudicate(unresolved, context, cache_path))
-        except (OSError, ValueError, TypeError, KeyError, RuntimeError, ImportError):
-            if cache_path.exists():
-                decisions.update(load_judgments(cache_path, context))
+        from judge import adjudicate
+        decisions.update(await adjudicate(unresolved, context, cache_path))
     for pair in pending:
         decision = decisions.get(pair['cache_key'], {})
         value = decision.get('decision', 'pending')

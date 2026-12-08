@@ -1,5 +1,4 @@
 # One complete experiment; memory and context budgets need hardware validation.
-status: first_implementation
 method: Naive RAG
 method_config: ../../baseline/naive_rag/configs/method.yml
 chunk_k: 100

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/naive_rag/src')]
 import answer_llm
 import judge
-from kg_identity import statement_identity
+from naive_rag.serialization.identity import statement_identity
 from naive_rag.config import load_config
 
 BASE = load_config()
@@ -34,7 +34,9 @@ KG = {'source': 'kb', 'subject_qid': 'Q1', 'subject_label': 'Film A',
       'wikidata_statement': {'id': 'Q1$country', 'rank': 'normal', 'type': 'statement',
           'mainsnak': {'snaktype': 'value', 'property': 'P495', 'datatype': 'wikibase-item',
               'datavalue': {'type': 'wikibase-entityid',
-                            'value': {'entity-type': 'item', 'id': 'Q30'}}}}}
+                            'value': {'entity-type': 'item', 'id': 'Q30'}}},
+          'qualifiers': {'P585': [{'snaktype': 'value', 'property': 'P585', 'datatype': 'string',
+                                  'datavalue': {'type': 'string', 'value': '2020'}}]}}}
 KG['record_uid'] = statement_identity(KG)
 KG_ID = KG['record_uid']
 KG_CITATION = {'source_record_id': KG_ID, 'selector': {'unit': 'statement'}}
@@ -216,9 +218,12 @@ async def check():
             assert [payload['question_id'] for payload in retry.prepared] == ['2']
             make.assert_called_once()
         with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=ValueError('No GPU')):
-            failed = await answer_llm.evaluate_answer_llm({'1': prediction('USA')}, data, out / 'unavailable', execute=True)
-            assert failed['metric'] is None and failed['pending_questions'] == 1
-            assert failed['per_question']['1'] == {'score':None, 'decision':'pending'}
+            try:
+                await answer_llm.evaluate_answer_llm({'1': prediction('USA')}, data, out / 'unavailable', execute=True)
+            except ValueError as exc:
+                assert str(exc) == 'No GPU'
+            else:
+                raise AssertionError('Judge initialization errors must not become pending scores')
             assert not list((out / 'unavailable').glob('*.jsonl'))
         partial = FakeGenerator({'1': 'equivalent', '2': RuntimeError('Judge unavailable')})
         with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=partial):
@@ -227,6 +232,17 @@ async def check():
             assert partial.closed and resumed['pending_questions'] == 1
             assert resumed['per_question']['1'] == {'score': 1, 'decision': 'equivalent'}
             assert resumed['per_question']['2'] == {'score': None, 'decision': 'pending'}
+        unwritable = FakeGenerator({'1': 'equivalent'})
+        with patch('naive_rag.config.load_config', side_effect=runtime), \
+             patch.object(judge, 'make_generator', return_value=unwritable), \
+             patch.object(judge, 'write_json', side_effect=OSError('cache is not writable')):
+            try:
+                await answer_llm.evaluate_answer_llm({'1': prediction('USA')}, data, out / 'unwritable', execute=True)
+            except OSError:
+                pass
+            else:
+                raise AssertionError('Cache persistence errors must not become pending model scores')
+        assert unwritable.closed
         context = scored['context']
         assert context['assets'] == data['context']
         assert context['evaluator_version'] == 'hero-answer-evidence-v5-en'
@@ -374,6 +390,14 @@ async def check_api(out, data):
                   'api_key_env': 'HERO_CHECK_API_KEY', 'max_output_tokens': 64}
         config_path = out / (protocol + '.json')
         config_path.write_text(json.dumps(config))
+        with patch.dict(os.environ, {'HERO_CHECK_API_KEY': ''}):
+            try:
+                await answer_llm.evaluate_answer_llm({'1': prediction('USA')}, data, out / (protocol + '-missing-key'),
+                    backend='api', runtime_path=config_path, execute=True)
+            except ValueError as exc:
+                assert 'HERO_CHECK_API_KEY' in str(exc)
+            else:
+                raise AssertionError('Missing API credentials must fail configuration, not remain pending')
         requests = []
 
         def handle(request):

@@ -9,7 +9,6 @@ from .prepare import SERIALIZATION_VERSION
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_DATA_ROOT = PROJECT_ROOT / 'Data'
-DEFAULT_OUTPUT_ROOT = PROJECT_ROOT / 'outputs'
 METHOD_FILE = PROJECT_ROOT / 'baseline/naive_rag/configs/method.yml'
 RUNTIME_FILE = PROJECT_ROOT / 'configs/runtime.yml'
 

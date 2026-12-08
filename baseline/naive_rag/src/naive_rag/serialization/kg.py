@@ -4,6 +4,8 @@ from collections import ChainMap
 import json
 import re
 
+from .identity import validate_atomic_record as validate_record
+
 
 def _name(identifier, label, names):
     label = label or names.get(identifier)
@@ -122,16 +124,9 @@ def _qualifiers(target, labels):
 
 
 def validate_atomic_record(source_record_id, record):
-    if not isinstance(source_record_id, str) or not re.fullmatch(r'kg:sha256:[0-9a-f]{64}', source_record_id):
-        raise ValueError('KG requires a canonical kg:sha256: record ID')
-    if not isinstance(record, dict) or 'targets' in record or 'multi_target' in record:
-        raise ValueError('KG requires one complete statement per record; legacy targets are not supported')
-    if record.get('source') != 'kb' or record.get('record_uid') != source_record_id:
-        raise ValueError('KG source or record_uid does not match its canonical ID')
-    statement, guid = record.get('wikidata_statement'), record.get('statement_guid')
-    if (not isinstance(guid, str) or not guid or not isinstance(statement, dict)
-            or not isinstance(statement.get('mainsnak'), dict) or statement.get('id') != guid):
-        raise ValueError('KG requires the complete raw statement and matching statement_guid')
+    if not isinstance(record, dict) or record.get('record_uid') != source_record_id:
+        raise ValueError('KG record_uid does not match its source_record_id')
+    validate_record(record)
 
 
 def serialize_kg(source_record_id: str, parent: dict, labels: dict | None = None) -> dict:

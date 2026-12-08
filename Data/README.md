@@ -2,19 +2,19 @@
 
 **v1.0.0 — official release, published 3 December 2026 on [Zenodo](https://zenodo.org/records/24781138), DOI [10.5281/zenodo.24781138](https://doi.org/10.5281/zenodo.24781138).** The dataset contains 500 human-confirmed questions (245 `movies`, 255 `tvseries`), 665 answer items, and 2,291 golden evidence uses. Each KG record is one unique complete statement with all qualifiers. There is one evaluation set, without an additional train/development split.
 
-The dataset and on-disk schema version is `1.0.0`. KG identity uses `canonical-v1`. Baseline protocol identifiers, including `naive-rag-fixed-serialization-v3`, have their own independent versions. Future compatible corrections will use `1.0.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
+The dataset and on-disk schema version is `1.0.0`. KG identity uses `canonical-v1`. Future compatible corrections will use `1.0.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
 
 ## Download and installation
 
 Download all three v1.0.0 files together. QA and annotation files use gzip compression; the corpus uses a tar.gz archive.
 
-| Download | Bytes | SHA-256 |
-| --- | ---: | --- |
-| [qa_pairs.jsonl.gz](https://zenodo.org/records/24781138/files/qa_pairs.jsonl.gz?download=1) | 71,286 | `2448e906d849f605429db4643637f72b9d0a4860039d42d8121c4a91557cd4a2` |
-| [evidence_annotations.jsonl.gz](https://zenodo.org/records/24781138/files/evidence_annotations.jsonl.gz?download=1) | 53,812,453 | `203f2596b73e73a8d5c94ebe5b5eced87849685bd25212cd9eb51aceb8fb5638` |
-| [data_repository.tar.gz](https://zenodo.org/records/24781138/files/data_repository.tar.gz?download=1) | 102,900,274 | `386bb333a500c7b88c9a771cc6d4fb09a985ac35d30087fc38264e9680b9a7be` |
+| Download | Local destination |
+| --- | --- |
+| [qa_pairs.jsonl.gz](https://zenodo.org/records/24781138/files/qa_pairs.jsonl.gz?download=1) | Decompress to `Data/qa_pairs.jsonl` |
+| [evidence_annotations.jsonl.gz](https://zenodo.org/records/24781138/files/evidence_annotations.jsonl.gz?download=1) | Decompress to `Data/evidence_annotations.jsonl` |
+| [data_repository.tar.gz](https://zenodo.org/records/24781138/files/data_repository.tar.gz?download=1) | Extract into `Data/` |
 
-From the repository root, download and verify the compressed files before extracting them:
+From the repository root, download and extract the files:
 
 ```bash
 mkdir -p Data outputs/downloads/v1.0.0
@@ -24,16 +24,6 @@ curl --fail --location --output outputs/downloads/v1.0.0/evidence_annotations.js
   'https://zenodo.org/records/24781138/files/evidence_annotations.jsonl.gz?download=1'
 curl --fail --location --output outputs/downloads/v1.0.0/data_repository.tar.gz \
   'https://zenodo.org/records/24781138/files/data_repository.tar.gz?download=1'
-sha256sum --check <<'SHA256'
-2448e906d849f605429db4643637f72b9d0a4860039d42d8121c4a91557cd4a2  outputs/downloads/v1.0.0/qa_pairs.jsonl.gz
-203f2596b73e73a8d5c94ebe5b5eced87849685bd25212cd9eb51aceb8fb5638  outputs/downloads/v1.0.0/evidence_annotations.jsonl.gz
-386bb333a500c7b88c9a771cc6d4fb09a985ac35d30087fc38264e9680b9a7be  outputs/downloads/v1.0.0/data_repository.tar.gz
-SHA256
-```
-
-After all three checks report `OK`, decompress into the required paths:
-
-```bash
 gzip -dc outputs/downloads/v1.0.0/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
 gzip -dc outputs/downloads/v1.0.0/evidence_annotations.jsonl.gz > Data/evidence_annotations.jsonl
 tar -xzf outputs/downloads/v1.0.0/data_repository.tar.gz -C Data
@@ -85,13 +75,11 @@ Resolve each `evidence_refs` value through `gold_units[].ref` in the annotation 
 
 ### KG identity and provenance
 
-Each KG line contains exactly one subject–relation–value statement and all of its qualifiers. There is no `targets` array and no `target_index` in a v1.0.0 KG selector. Multiple facts about one entity are separate records, including different relations and different qualified values of the same relation.
+Each KG line contains exactly one subject–relation–value statement and all of its qualifiers. Multiple facts about one entity are separate records, including different relations and different qualified values of the same relation.
 
 The `record_uid` has the form `kg:sha256:<64 lowercase hexadecimal characters>`. Its canonical content key contains the subject ID, the complete typed raw main snak, and the complete typed raw qualifier snaks. Property/qualifier ordering and duplicate qualifier snaks are normalized so these alone do not create a different identity. Value precision, units, bounds, calendar, language, and snak type remain meaningful. Canonical equality is narrower than semantic equivalence: different qualifier sets or typed values can produce different records even when they support the same answer.
 
 GUIDs, snak hash metadata, rank, revision, references, display labels, and source parent IDs do not enter the content hash. They remain provenance, so copies of the same fact cannot evade deduplication merely through different source identities or metadata. `upstream.occurrences` retains the source parent ID, target position, source metadata, and original raw fields for every occurrence, including rank and revision differences. Deduplication does not establish that every retained occurrence is a current, preferred, or independently verified fact.
-
-Each occurrence stores the source parent fields outside `targets` and its complete target. When the source metadata contains a `targets` list, only this target's upstream entry is stored in that occurrence. Grouping occurrences by source parent ID and sorting by `target_index` exactly reconstructs both source target lists without repeating a complete list for every fact.
 
 ### Tables and infoboxes
 
@@ -155,8 +143,6 @@ The release has the following record counts:
 | `distractor_3` | 138,296 | 11,770 | 15,828 | 165,894 |
 | **Evidence pool** | **150,615** | **17,821** | **21,920** | **190,356** |
 
-KG provenance retains 185,870 source occurrences for the 150,615 canonical statements. Distinct qualifier sets are preserved: 531 groups share a subject and typed main snak while differing in qualifiers, covering 1,664 distinct statements.
-
 Exact content disjointness does not prove that distractors are semantically unrelated or never support an answer. Qualifier variants, equivalent relations, and cross-format facts can still be relevant. Model screening is not exhaustive human validation; Golden labels record confirmed support without claiming exhaustive relevance judgments.
 
 ### Candidate construction
@@ -169,14 +155,6 @@ Candidate screening operates on complete source records. KG statements are then 
 
 Screening uses final questions and confirmed answers. Background repeated in a question is not removed on that basis alone.
 
-## Evaluation and checks
+## Evaluation and licensing
 
-The evaluator joins QA references to annotation units. KG retrieval and citations use canonical statement IDs and the selector `{"unit":"statement"}`; tables and infoboxes use complete-record retrieval with fine selectors. Serialization and embedding indexes must use the installed corpus and its record IDs. Answer LLM checks both answer correctness and the actual contents identified by the prediction's citations, retaining headers, qualifiers, and source context. A valid alternative citation does not need to match a registered Gold reference. Evaluation outputs and evaluator/Answer LLM caches bind the dataset and evaluator configuration.
-
-Validation checks cover format, content identities, collection disjointness, reference resolution, and provenance. Run the data loader check without model inference:
-
-```bash
-python -B evaluation/check_data.py
-```
-
-See [evaluation](../evaluation/README.md) for metric definitions and [data licensing](LICENSE.md) for licensing notices.
+Serialization and embedding indexes must use the installed corpus and its record IDs. See [evaluation](../evaluation/README.md) for submission formats and metric definitions, and [data licensing](LICENSE.md) for licensing notices.

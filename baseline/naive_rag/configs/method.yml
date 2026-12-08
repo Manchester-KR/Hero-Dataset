@@ -1,7 +1,6 @@
-# Shared method protocol; hardware budgets still require actual GPU trials.
+# Naive RAG method settings; hardware-specific paths and budgets are in configs/runtime.yml.
 name: Naive RAG
 method: Naive RAG
-status: first_implementation
 
 serialization:
   version: naive-rag-fixed-serialization-v3
@@ -22,11 +21,10 @@ embedding_models:
     sparse: false
     colbert: false
   device: cuda
-  metadata_checked_on: '2026-12-02'
   pooling: cls_from_official_model_modules
   normalize_embeddings: true
   precision: float32  # the published model config defaults to float32
-  batch_size: 1  # conservative startup default; tune explicitly after GPU trial
+  batch_size: 1  # adjust for available GPU memory
 
 chunking:
   protocol: native_token_limit_body_overlap_cell_prefix100_v3
@@ -73,7 +71,7 @@ retrieval:
   chunk_k: 5
   chunk_k_values: [5, 10, 20, 30, 40, 50, 60, 70, 80, 100]
   chunk_order: cosine_descending
-  tie_breaking: pending_observation_in_trial
+  tie_breaking: backend_result_order
   context_selection: top_k_chunks_restore_complete_parents_then_deduplicate
   parent_order_in_context: first_occurrence_in_chunk_ranking
   refill_after_parent_deduplication: false
@@ -85,7 +83,6 @@ generation:
   backend: llama_cpp  # or openai_api
   input_modality: text
   context_overflow: report_error_without_automatic_k_or_evidence_changes
-  k_context_policy_status: pending_trial
   silently_drop_context: false
   request_timeout_seconds: 600  # total wall-clock deadline for each QA generation attempt
   retry_delay_seconds: 5  # fixed sleep before retries; outside measured model generation
@@ -99,7 +96,6 @@ generation:
     user_file: ../prompts/answer.txt
     examples_file: ../prompts/examples.json
   few_shot_examples: 3
-  prompt_status: defined
   response_format: json_answers_and_citation_labels
   llama_cpp:
     model_id: unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M
@@ -144,18 +140,12 @@ generation:
     base_url: https://api.openai.com/v1
     endpoint: responses
     api_key_env: OPENAI_API_KEY  # environment variable name, never a key value
-    request_timeout_seconds: 60  # legacy metadata; QA uses generation.request_timeout_seconds
     transport_auto_retries: 0  # all retries must be visible in method telemetry
     parameters: {}  # provider-default generation parameters; record returned settings
     request_options:  # explicit tool/storage controls, not sampling overrides
       tools: []
       tool_choice: none
       store: false
-    documented_default_reasoning_effort: medium
-    seed_parameter: unsupported_in_current_responses_schema
-    docs_checked_on: '2026-11-14'
-    lifecycle_at_check: active
-    announced_shutdown_date: null
     documentation_url: https://developers.openai.com/api/docs/models/gpt-6-luna
 
 telemetry:

@@ -8,7 +8,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/naive_rag/src')]
 from score import load_assets
-from kg_identity import statement_identity
+from naive_rag.serialization.identity import statement_identity
 from naive_rag.prepare import iter_sources
 
 

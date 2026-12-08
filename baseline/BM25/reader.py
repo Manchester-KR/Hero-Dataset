@@ -84,10 +84,15 @@ class FiDReader:
         answer = self.tokenizer.decode(output_ids[0], skip_special_tokens=True)
         detokenization_seconds = perf_counter() - model_finished
         model_compute_seconds = model_finished - model_started
+        # The first decoder ID is the supplied T5 start token, not generated output.
+        output_tokens = int(output_ids.shape[-1] - 1)
         return answer.strip(), {
             'encoded_evidence_count': len(passages),
             'truncated_evidence_count': truncated_count,
             'input_tokens': input_tokens,
+            'output_tokens': output_tokens,
+            'total_tokens': input_tokens + output_tokens,
+            'calls': 1,
             'model_compute_seconds': model_compute_seconds,
             'detokenization_seconds': detokenization_seconds,
             'generation_seconds': model_compute_seconds + detokenization_seconds,

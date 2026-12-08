@@ -115,14 +115,15 @@ async def adjudicate(pending, context, cache_path):
                         label = response['final_response_text'].strip()
                         if label not in ('equivalent', 'different'):
                             raise ValueError('judge_response_invalid')
-                        decisions[key] = {'cache_key': key, 'decision': label}
-                        write_json(cache_path, {'context': context, 'decisions': list(decisions.values())})
                     except TimeoutError:
                         retryable = True
                     except GenerationError as exc:
                         retryable = exc.retryable
-                    except (ValueError, TypeError, KeyError):
+                    except (ValueError, TypeError, KeyError, RuntimeError, OSError):
                         pass
+                    else:
+                        decisions[key] = {'cache_key': key, 'decision': label}
+                        write_json(cache_path, {'context': context, 'decisions': list(decisions.values())})
                     if not retryable:
                         break
         finally:

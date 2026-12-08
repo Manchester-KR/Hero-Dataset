@@ -13,7 +13,19 @@ from summarize import summarize
 async def evaluate_predictions(predictions, output_dir, data_dir=DEFAULT_DATA, run_dir=None,
                                answer_llm=False, answer_llm_runtime=None, answer_llm_backend='local'):
     output_dir = Path(output_dir)
+    assets = load_assets(data_dir)
+    binding = {**assets['context'], 'predictions': str(Path(predictions).resolve())}
+    evaluation_manifest = output_dir / 'run_manifest.json'
+    if output_dir.exists() and any(output_dir.iterdir()):
+        try:
+            previous = json.loads(evaluation_manifest.read_text())
+        except (OSError, ValueError) as exc:
+            raise ValueError('output directory is nonempty and has no valid evaluation manifest; choose a new directory') from exc
+        if not isinstance(previous, dict) or any(previous.get(key) != value for key, value in binding.items()):
+            raise ValueError('output directory belongs to different predictions, data, or evaluator; choose a new directory')
     output_dir.mkdir(parents=True, exist_ok=True)
+    if not evaluation_manifest.exists():
+        write_json(evaluation_manifest, binding)
     manifest = None
     if run_dir is not None:
         run_dir = Path(run_dir)
@@ -21,11 +33,11 @@ async def evaluate_predictions(predictions, output_dir, data_dir=DEFAULT_DATA, r
         efficiency = summarize(read_jsonl(run_dir / 'trace.jsonl'), manifest['question_order'])
         efficiency['scope'] = manifest['scope']
         write_json(run_dir / 'efficiency.json', efficiency)
-    assets = load_assets(data_dir)
     submissions, errors = validate_submissions(read_jsonl(predictions), assets)
     if errors:
         write_json(output_dir / 'validation_errors.json', errors)
         raise ValueError('invalid prediction file; see validation_errors.json')
+    (output_dir / 'validation_errors.json').unlink(missing_ok=True)
     summary, results = evaluate(submissions, assets)
     from answer_llm import evaluate_answer_llm
     llm = await evaluate_answer_llm(submissions, assets, output_dir, runtime_path=answer_llm_runtime,
@@ -44,8 +56,7 @@ async def evaluate_predictions(predictions, output_dir, data_dir=DEFAULT_DATA, r
         summary['scope'] = manifest['scope']
     write_json(output_dir / 'summary.json', summary)
     write_jsonl(output_dir / 'per_question.jsonl', results)
-    write_json(output_dir / 'run_manifest.json', {**assets['context'], 'predictions': str(Path(predictions).resolve()),
-                                               'answer_llm_context': llm['context']})
+    write_json(evaluation_manifest, {**binding, 'answer_llm_context': llm['context']})
     return summary
 
 
@@ -82,8 +93,6 @@ async def main_async():
     else:
         if not args.predictions or not args.output_dir:
             parser.error('provide --run-dir, or both --predictions and --output-dir')
-        if args.output_dir.exists() and any(args.output_dir.iterdir()):
-            parser.error('output directory is nonempty; use --run-dir to update an existing run or choose a new directory')
         result = await evaluate_predictions(args.predictions, args.output_dir, args.data_dir, **options)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 3 if result['status'] == 'pending_answer_llm' else 0
@@ -92,6 +101,6 @@ async def main_async():
 if __name__ == '__main__':
     try:
         raise SystemExit(asyncio.run(main_async()))
-    except (ValueError, OSError, KeyError, TypeError) as exc:
+    except (ValueError, OSError, KeyError, TypeError, RuntimeError, ImportError) as exc:
         print('Cannot evaluate: ' + str(exc), file=sys.stderr)
         raise SystemExit(2)

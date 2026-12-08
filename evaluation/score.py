@@ -7,10 +7,12 @@ import sys
 from pathlib import Path
 
 from answer_matcher import answer_text, normalize_text
-from kg_identity import validate_atomic_record
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(ROOT / 'baseline/naive_rag/src'))
+from naive_rag.serialization.identity import validate_atomic_record
+
 DEFAULT_DATA = ROOT / 'Data'
 DATASET_VERSION = '1.0.0'
 DATA_FORMAT_VERSION = '1.0.0'

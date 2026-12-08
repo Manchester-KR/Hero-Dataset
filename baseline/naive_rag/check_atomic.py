@@ -15,6 +15,7 @@ from naive_rag.index import Index as StoredIndex, build_index
 from naive_rag.prepare import SERIALIZATION_VERSION, iter_sources, serialize_repository, validate_document
 from naive_rag.retrieval import retrieve
 from naive_rag.serialization.kg import serialize_kg
+from naive_rag.serialization.identity import statement_identity, validate_atomic_record
 
 
 def reject(call, message):
@@ -26,22 +27,24 @@ def reject(call, message):
         raise AssertionError('Invalid input accepted: ' + message)
 
 
-rid = 'kg:sha256:' + 'a' * 64
-other_id = 'kg:sha256:' + 'b' * 64
 qualifiers = {'P580': [{'snaktype': 'value', 'property': 'P580', 'datavalue': {
     'type': 'time', 'value': {'time': '+1999-00-00T00:00:00Z', 'precision': 9,
                             'calendarmodel': 'http://www.wikidata.org/entity/Q1985727'}}}]}
-statement = {'source': 'kb', 'record_uid': rid, 'statement_guid': 'Q1$fixture',
+statement = {'source': 'kb', 'statement_guid': 'Q1$fixture',
              'subject_qid': 'Q1', 'subject_label': 'Subject', 'pid': 'P1', 'property_label': 'Relation',
              'value': {'type': 'entity', 'id': 'Q2', 'label': 'Value'}, 'rank': 'normal',
-             'wikidata_statement': {'id': 'Q1$fixture', 'mainsnak': {'snaktype': 'value', 'property': 'P1',
+             'qualifiers': [{'pid': 'P580', 'value': {'type': 'time', 'time': '+1999-00-00T00:00:00Z',
+                                                   'precision': 9, 'calendar': 'http://www.wikidata.org/entity/Q1985727'}}],
+             'wikidata_statement': {'id': 'Q1$fixture', 'type': 'statement', 'mainsnak': {'snaktype': 'value', 'property': 'P1',
                  'datatype': 'wikibase-item', 'datavalue': {'type': 'wikibase-entityid',
                  'value': {'id': 'Q2', 'entity-type': 'item', 'numeric-id': 2}}},
                                    'qualifiers': qualifiers, 'rank': 'normal', 'references': [{'fixture': True}]}}
+statement['record_uid'] = rid = statement_identity(statement)
 other = deepcopy(statement)
-other.update(record_uid=other_id, statement_guid='Q1$other', pid='P2', property_label='Other relation')
-other['wikidata_statement'] = {'id': 'Q1$other', 'mainsnak': {
+other.update(statement_guid='Q1$other', pid='P2', property_label='Other relation', qualifiers=[])
+other['wikidata_statement'] = {'id': 'Q1$other', 'type': 'statement', 'mainsnak': {
     **deepcopy(statement['wikidata_statement']['mainsnak']), 'property': 'P2'}, 'rank': 'normal'}
+other['record_uid'] = other_id = statement_identity(other)
 original = deepcopy(statement)
 document = serialize_kg(rid, statement)
 assert statement == original
@@ -54,10 +57,14 @@ assert unit['metadata']['references'] == [{'fixture': True}]
 assert unit['metadata']['value'] == statement['value']
 validate_document(document, {'record_id': rid, 'source': 'kb'}, statement)
 for field in ('targets', 'multi_target'):
-    reject(lambda field=field: serialize_kg(rid, {**statement, field: []}), 'one complete statement')
-reject(lambda: serialize_kg('kb-record:old', statement), 'canonical kg:sha256:')
+    reject(lambda field=field: serialize_kg(rid, {**statement, field: []}), 'atomic KG record')
+reject(lambda: serialize_kg('kb-record:old', statement), 'record_uid')
 reject(lambda: serialize_kg(rid, {**statement, 'record_uid': other_id}), 'record_uid')
-reject(lambda: serialize_kg(rid, {**statement, 'wikidata_statement': {}}), 'complete raw statement')
+reject(lambda: serialize_kg(rid, {**statement, 'wikidata_statement': {}}), 'raw Wikidata snak')
+for changed in ({**statement, 'value': {'type': 'entity', 'id': 'Q3'}},
+                {**statement, 'qualifiers': []}):
+    reject(lambda changed=changed: validate_atomic_record(changed), 'disagree')
+    reject(lambda changed=changed: serialize_kg(rid, changed), 'disagree')
 changed = deepcopy(document)
 changed['units'][0]['metadata']['qualifiers_raw'] = {}
 reject(lambda: validate_document(changed, {'record_id': rid, 'source': 'kb'}, statement), 'lost original qualifier')
@@ -122,7 +129,7 @@ with tempfile.TemporaryDirectory(prefix='hero-atomic-baseline-check-') as direct
     (old / 'records.jsonl').write_text(json.dumps(old_record) + '\n')
     reject(lambda: SerializedRecords(old / 'records.jsonl'), 'incompatible version')
     (corpus / 'kg.jsonl').write_text(json.dumps({**statement, 'targets': [statement]}) + '\n')
-    reject(lambda: list(iter_sources(data)), 'legacy targets')
+    reject(lambda: list(iter_sources(data)), 'atomic KG record')
     (directory / 'method.yml').write_text((HERE / 'configs/method.yml').read_text().replace(
         SERIALIZATION_VERSION, 'naive-rag-fixed-serialization-v2'))
     (directory / 'experiment.yml').write_text('method_config: method.yml\n')

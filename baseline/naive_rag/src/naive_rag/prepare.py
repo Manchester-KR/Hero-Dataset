@@ -53,10 +53,6 @@ def iter_sources(data_root):
             raise ValueError('empty corpus file: ' + relative)
 
 
-def load_sources(data_root):
-    """Return the complete source list for existing small-corpus callers."""
-    return list(iter_sources(data_root))
-
 
 def build_labels(sources):
     """Read names from a reusable iterable or a factory providing fresh iterators."""

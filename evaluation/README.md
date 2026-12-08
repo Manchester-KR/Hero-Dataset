@@ -4,7 +4,7 @@ The evaluator loads [Hero Dataset v1.0.0](https://zenodo.org/records/24781138), 
 
 KG evidence uses content-derived `kg:sha256:…` IDs and the selector `{"unit":"statement"}`. Tables and infoboxes use complete record IDs and fine selectors. Collection labels do not determine question-specific relevance. Keep QA, annotations, corpus files, and predictions bound to the same complete dataset.
 
-The Gold binding is `human-curated-final500-2026-11-25-atomic-kg-v1.0.0`. Use a metrics parent directory such as `outputs/v1_0-evaluation/metrics`; the Answer LLM cache is stored beside `metrics/` and bound to the dataset and judge configuration. Baseline inference was not run for this release, and no benchmark scores are published. Without `--answer-llm`, retrieval and F1/EM are computed without model calls; Answer LLM remains unevaluated.
+Run evaluation through `bash scripts/evaluate.sh`. Without `--answer-llm`, retrieval and F1/EM are computed without model calls; Answer LLM remains unevaluated. The evaluator and judge version values recorded in output metadata identify scoring protocols, not executable filenames.
 
 ## Files and commands
 
@@ -16,7 +16,7 @@ The Gold binding is `human-curated-final500-2026-11-25-atomic-kg-v1.0.0`. Use a 
 | `answer_llm.py`, `judge.py`, `answer_llm_prompt.txt` | Joint answer-and-evidence judge, local/API backends, and reusable cache |
 | `summarize.py` | Per-run efficiency accounting |
 
-Run from the repository root. A new metrics output directory must be absent or empty:
+Run from the repository root after installing the baseline environment and dataset. Choose an absent or empty metrics directory for a new evaluation:
 
 ```bash
 bash scripts/evaluate.sh \
@@ -24,7 +24,7 @@ bash scripts/evaluate.sh \
   --output-dir outputs/runs/my-evaluation/metrics
 ```
 
-This computes retrieval and strict answer-set scores without model calls. To add Answer LLM using the existing local Qwen checkpoint and runtime budgets:
+To add Answer LLM, prepare the local Qwen model and worker described in the [baseline instructions](../baseline/naive_rag/README.md), then repeat the command with judging enabled:
 
 ```bash
 bash scripts/evaluate.sh \
@@ -56,7 +56,16 @@ bash scripts/evaluate.sh \
   --answer-llm-config /path/to/answer-llm-api.json
 ```
 
-Use `--run-dir /path/to/run` instead of `--predictions`/`--output-dir` to evaluate an existing baseline run; the same judge options apply. `--data-dir` selects a corpus location for standalone predictions. Full baseline runs automatically use local Qwen for Answer LLM unless `--skip-judge` is set; baseline commands also accept `--answer-llm-backend` and `--answer-llm-config`. Debug subsets report efficiency and skip full-500 quality scoring.
+The same output directory can be reused when its evaluation manifest matches the predictions path, dataset, and evaluator. Repeat the judging command to finish pending questions; completed cached decisions are reused. A nonempty directory without a matching manifest is rejected. Use a separate output parent for a different dataset or judge configuration.
+
+For a baseline run containing its run manifest, predictions, and traces, use `--run-dir`:
+
+```bash
+bash scripts/evaluate.sh --run-dir outputs/runs/my-run \
+  --answer-llm --answer-llm-config configs/runtime.yml
+```
+
+This also summarizes generation efficiency. `--data-dir` selects the corpus location for standalone predictions; baseline runs use their recorded data location. Full Naive RAG runs automatically score quality and use local Qwen for Answer LLM unless `--skip-judge` is set. Debug subsets report efficiency and skip full-500 quality scoring.
 
 ## Inputs
 
@@ -106,7 +115,7 @@ Useful-evidence labels are not guaranteed exhaustive: unregistered sources can s
 
 ### Strict F1/EM normalization
 
-Matching version `normalized_text_v2` applies Unicode NFC, casefold, whitespace collapse, and trimming to each answer text. All punctuation and symbols are preserved. Compare sets: answer order and duplicate normalized texts do not matter, and normalized-empty items are ignored.
+Normalization applies Unicode NFC, casefold, whitespace collapse, and trimming to each answer text. All punctuation and symbols are preserved. Compare sets: answer order and duplicate normalized texts do not matter, and normalized-empty items are ignored.
 
 There is no alias lookup, ID matching, numeric/date parsing, or unit conversion. Punctuation differences remain literal: `1.5` differs from `15`, `-1` from `1`, and `10²` from `102`. `93 minutes` and `5580 seconds` also differ.
 
@@ -118,9 +127,9 @@ Citation contents are read from the frozen public corpus. A KG citation includes
 
 The local judge reuses the method’s `non_thinking` sampling profile: `enable_thinking=false`, `do_sample=true`, temperature 0.7, top-p 0.8, top-k 20, min-p 0, presence penalty 1.5, and repetition penalty 1.0. Seed is fixed to 0; judge output is capped at 16 tokens, within the runtime budgets. Sampling settings are bound to the decision cache; changing them requires a fresh cache context.
 
-Only `equivalent` and `different` are accepted. Other outputs, including `uncertain`, are invalid and are never translated into a score. Operational errors, timeouts, and invalid output remain pending with `null` scores; inability to run a judge is not an incorrect answer. If a completed question remains unresolved, aggregate Answer LLM is `null`; retrieval and F1/EM remain available. Missing or failed method predictions still contribute zero in the full denominator.
+Only `equivalent` and `different` are accepted. Other outputs, including `uncertain`, are invalid and are never translated into a score. Inference errors, timeouts, and invalid output remain pending with `null` scores. If a completed question remains unresolved, aggregate Answer LLM is `null`; retrieval and F1/EM remain available. Missing or failed method predictions still contribute zero in the full denominator. Invalid configuration, missing credentials or model artifacts, and initialization errors stop evaluation with an error instead of producing pending scores.
 
-Cache context binds the question, complete prediction fields, gold answers, selected citation contents and context, corpus fingerprint, prompt/version, backend, model, and runtime configuration. Pair keys are SHA-256 hashes of this complete judgment input. The current evaluator uses scorer `hero-quality-scorer-v13` and judge version `hero-answer-evidence-v5-en`, with model-only semantic judgments for every completed prediction. Only the current joint evaluator and its `strict_binary_label` output contract are supported. A mismatched cache is rejected, without conversion or fallback; use a fresh cache path or run directory and recompute Answer LLM. The dataset remains v1.0.0 because its contents have not changed. Compare Answer LLM results only with the same metric version and judge configuration; scores from an earlier rule or another judge are not interchangeable. Only judge context and binary decisions are cached; judge calls, tokens, time, and cost statistics are not logged.
+Cached decisions are bound to the question, complete prediction fields, gold answers, selected citation contents, dataset, prompt, backend, model, and runtime configuration. A mismatched context is rejected. Compare Answer LLM results only with the same evaluator version and judge configuration. Only judge context and binary decisions are cached; judge calls, tokens, time, and cost statistics are not logged.
 
 ## Outputs and self-checks
 
@@ -128,7 +137,8 @@ Cache context binds the question, complete prediction fields, gold answers, sele
 - `per_question.jsonl`: all 500 results, normalized answer counts, and unconfirmed citation keys.
 - `run_manifest.json`: input/data/evaluator bindings and `answer_llm_context` when judging runs.
 - `validation_errors.json`: rejected submission locations/reasons; no official score is produced.
-- `answer_llm_cache.json`: reusable judge decisions in the metrics directory's parent.
+
+`answer_llm_cache.json` stores reusable judge decisions in the metrics directory's parent.
 
 Without requested judging, unresolved Answer LLM is `not_evaluated`; a requested but unresolved judge reports `pending` and overall `pending_answer_llm`. Exit codes: 0 for completed scoring, 2 for input/data/configuration errors, 3 for pending Answer LLM.
 
@@ -140,14 +150,14 @@ conda run --no-capture-output -n Hero python -B evaluation/check_answer_llm.py
 conda run --no-capture-output -n Hero python -B evaluation/check_integration.py
 ```
 
-## Efficiency, traces, and recovery
+## Efficiency
 
-Efficiency schema `hero-successful-generation-efficiency-v4` reports three families: `LLM Tokens per Question` (mean input/output/total), `LLM Calls per Question`, and `LLM Generation Time per Question`. Its denominator, `generation_completed_questions`, counts questions with at least one completed model-generation attempt, including those whose subsequent answer parsing or citation validation fails. `successful_questions` and `failed_questions` separately describe final prediction status. Thus, all 500 Naive RAG questions contribute to efficiency even though two final predictions failed postprocessing. With no completed model generations, all efficiency means are `null`. Quality metrics still use all 500 questions.
+Efficiency reports three families: `LLM Tokens per Question` (mean input/output/total), `LLM Calls per Question`, and `LLM Generation Time per Question`. Its denominator, `generation_completed_questions`, counts questions with at least one completed model-generation attempt, including those whose subsequent answer parsing or citation validation fails. `successful_questions` and `failed_questions` separately describe final prediction status. With no completed model generations, all efficiency means are `null`. Quality metrics still use all 500 questions.
 
 For each question, sum only generation attempts with status `completed`: their actual input/output/total tokens, calls, and generation durations. Three attempts with two completed attempts contribute two calls and only those two attempts' tokens/time. Count prompt examples and chat wrapping in input; cached input is part of input and reasoning is part of output, neither added twice. Retain reasoning counts only, never thought text or reconstructable token IDs.
 
 For the local Naive RAG and BM25 + FiD baselines, `generation_seconds` is the sum of model computation and conversion of output token IDs to text. Retrieval, context construction, prompt construction and tokenization, model startup, and final answer postprocessing are outside this interval. The local backend records both component times. For an API backend, generation duration measures the adapter call and includes transport and provider wait. Failed-call time and retry sleeps do not contribute to the efficiency summary.
 
-Run/trace schema versions `naive-rag-run-v2` and `naive-rag-trace-v2` retain all QA attempts, including failed/retried attempts' statuses, token usage, and generation durations; filtering changes the summary only. Unknown failed-attempt usage does not block completed-attempt token means. Missing traces or unknown usage/duration for retained completed attempts make the affected mean `null`; never replace unknowns with zero.
+Run traces retain all QA attempts, including failed/retried attempts' statuses, token usage, and generation durations; filtering changes the summary only. Unknown failed-attempt usage does not block completed-attempt token means. Missing traces or unknown usage/duration for retained completed attempts make the affected mean `null`; never replace unknowns with zero.
 
-Each QA generation attempt has a 600-second deadline and at most three additional attempts after retryable failures, each preceded by a fixed 5-second sleep. Answer LLM judging uses a separate 60-second deadline per attempt. Invalid JSON, truncation, or invalid/invisible citations fail without repair calls or Gold-guided retries. A durable attempt/question journal supports identical-configuration resume and skips committed terminal questions. Remote execution before a crash cannot guarantee exactly-once execution or billing. See the [baseline runtime](../baseline/naive_rag/README.md) for hardware, seed, and cooperative-timeout details.
+Naive RAG's attempt journal supports identical-configuration resume and skips committed terminal questions. Invalid JSON, truncation, or invalid/invisible citations fail without repair calls or Gold-guided retries. See the [baseline runtime](../baseline/naive_rag/README.md) for request deadlines, retry rules, and resume commands. Answer LLM has a separate 60-second deadline per attempt and retries retryable failures at most three times, waiting 5 seconds between attempts.

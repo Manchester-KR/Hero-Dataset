@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import sys
 
 from answers import answer_for_hero
 from retrieval import BM25Retriever
@@ -10,6 +11,9 @@ from retrieval import BM25Retriever
 
 PROJECT = Path(__file__).resolve().parents[2]
 OUTPUTS = PROJECT / 'outputs' / 'bm25'
+sys.path.insert(0, str(PROJECT / 'evaluation'))
+from score import read_jsonl, write_json
+from summarize import summarize
 
 
 def positive_int(value):
@@ -76,10 +80,17 @@ def main():
     print(f'Indexed {len(retriever.evidences):,} evidence units. Running K={args.k} on {len(questions):,} questions.', flush=True)
     run_dir.mkdir(parents=True)
     settings = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
-    (run_dir / 'settings.json').write_text(json.dumps(settings, indent=2) + '\n', encoding='utf-8')
+    write_json(run_dir / 'settings.json', settings)
+    manifest = {'run_version': 'bm25-fid-run-v1',
+                'config': {'method': 'BM25 + FiD', 'settings': settings,
+                           'paths': {'data_root': str(args.questions.resolve().parent)}},
+                'question_order': list(questions), 'expected_questions': len(questions),
+                'scope': 'formal' if len(questions) == 500 else 'debug'}
+    write_json(run_dir / 'run_manifest.json', manifest)
 
     with (run_dir / 'predictions.jsonl').open('x', encoding='utf-8') as predictions, \
-         (run_dir / 'details.jsonl').open('x', encoding='utf-8') as details:
+         (run_dir / 'details.jsonl').open('x', encoding='utf-8') as details, \
+         (run_dir / 'trace.jsonl').open('x', encoding='utf-8') as traces:
         for question_id, question in questions.items():
             hits = retriever.retrieve(question, args.k)
             evidences = [evidence for evidence, _ in hits]
@@ -91,14 +102,24 @@ def main():
                       'deduplicated_count': len(evidences),
                       'evidence_scores': [{'unit_id': evidence.unit_id, 'record_id': evidence.record_id, 'score': score}
                                           for evidence, score in hits]}
+            attempts = []
             if reader is not None:
                 generated, info = reader.generate(question, evidences)
+                attempts.append({'status': 'completed', 'candidate_count': info['calls'],
+                                 **{key: info[key] for key in ('input_tokens', 'output_tokens', 'total_tokens',
+                                                             'generation_seconds')}})
                 answer, selection = answer_for_hero(question, generated, retriever.units(evidences))
                 if answer:
                     prediction['answers'] = [answer]
                 detail.update(info, generated_answer=generated, answer_selection=selection)
             write_jsonl(predictions, prediction)
             write_jsonl(details, detail)
+            write_jsonl(traces, {'trace_version': 'bm25-fid-trace-v1', 'question_id': question_id,
+                                'status': prediction['status'], 'attempts_complete': True,
+                                'llm_attempts': attempts})
+    efficiency = summarize(read_jsonl(run_dir / 'trace.jsonl'), manifest['question_order'])
+    efficiency['scope'] = manifest['scope']
+    write_json(run_dir / 'efficiency.json', efficiency)
     print(f'Predictions saved to {run_dir / "predictions.jsonl"}', flush=True)
 
 
