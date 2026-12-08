@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import re
+from time import perf_counter
 
 
 def build_messages(
@@ -143,9 +144,13 @@ def _qwen_response(generator, generated, usage, finish_reason):
     else:
         usage['reasoning_tokens'] = 0
         visible = generated
-    return {'final_response_text': generator.tokenizer.decode(visible, skip_special_tokens=True).strip(),
+    decode_started = perf_counter()
+    text = generator.tokenizer.decode(visible, skip_special_tokens=True)
+    detokenization_seconds = perf_counter() - decode_started
+    return {'final_response_text': text.strip(),
             'usage': usage, 'status': 'completed' if finish_reason == 'stop' else 'failed',
-            'metadata': {'model': generator.identity['model'], 'finish_reason': finish_reason}}
+            'metadata': {'model': generator.identity['model'], 'finish_reason': finish_reason,
+                         'detokenization_seconds': detokenization_seconds}}
 
 
 def _qwen_settings(generator, settings):

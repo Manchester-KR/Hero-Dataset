@@ -49,3 +49,5 @@ bash scripts/evaluate.sh --predictions outputs/bm25/k100/predictions.jsonl \
 ```
 
 For a single-question check, add `--question-id 9`. `--device cpu` runs inference without a GPU. `--retrieval-only` runs the same retrieval path and produces no answer predictions. Every run directory contains `settings.json`, `predictions.jsonl`, and `details.jsonl`. The details include the pre-deduplication count, actual FiD evidence count, and number of truncated inputs.
+
+`details.jsonl` records `generation_seconds` as the sum of `model_compute_seconds` (FiD encoding and decoder generation) and `detokenization_seconds` (output token IDs to text). The timer starts after retrieval, prompt construction, tokenization, and input placement on the device. Answer selection and output writing follow the timed stages. CUDA synchronization brackets model computation.

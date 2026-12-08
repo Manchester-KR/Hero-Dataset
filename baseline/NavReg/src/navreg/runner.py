@@ -137,6 +137,7 @@ async def run_questions(config, questions, directory, journal, documents, embedd
                     finally:
                         attempt['generation_seconds'] = time.perf_counter() - generation_start
                     usage = response['usage']
+                    attempt['generation_seconds'] = response.get('generation_seconds', attempt['generation_seconds'])
                     attempt.update(**usage, status=response['status'], final_response_text=response['final_response_text'],
                                    response_metadata=response['metadata'], returned_model=response['metadata'].get('model'),
                                    server_request_id=response['metadata'].get('server_request_id'),

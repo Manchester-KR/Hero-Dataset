@@ -156,7 +156,8 @@ async def check_generation_trace():
             clock.advance(2)
             return {'status': 'completed', 'final_response_text': (
                 '{"answers":["correct"],"citations":["E1"]}' if '/1/' in request_id else 'invalid JSON'),
-                'usage': {'input_tokens': 20, 'output_tokens': 5, 'total_tokens': 25}, 'metadata': {}}
+                'usage': {'input_tokens': 20, 'output_tokens': 5, 'total_tokens': 25}, 'metadata': {},
+                'generation_seconds': 1.5}
 
     def retrieve(*args):
         clock.advance(30)
@@ -188,14 +189,14 @@ async def check_generation_trace():
         traces = [json.loads(line) for line in (directory / 'trace.jsonl').read_text().splitlines()]
         assert [row['status'] for row in traces] == ['completed', 'failed']
         assert all(row['trace_version'] == 'navreg-trace-v2' and 'timing' not in row for row in traces)
-        assert [attempt['generation_seconds'] for attempt in traces[0]['llm_attempts']] == [7, 2]
+        assert [attempt['generation_seconds'] for attempt in traces[0]['llm_attempts']] == [7, 1.5]
         assert traces[0]['llm_attempts'][0]['input_tokens'] == 10
         assert traces[0]['llm_attempts'][0]['output_tokens'] == 3
         assert traces[1]['llm_attempts'][0]['status'] == 'completed'
         result = run.summarize(traces, ['1', '2'])
         assert result['successful_questions'] == 1 and result['failed_questions'] == 1
         assert result['metrics']['LLM Calls per Question'] == 1
-        assert result['metrics']['LLM Generation Time per Question'] == 2
+        assert result['metrics']['LLM Generation Time per Question'] == 1.5
         assert result['metrics']['LLM Tokens per Question'] == {'input_tokens': 20, 'output_tokens': 5, 'total_tokens': 25}
         events = [json.loads(line) for line in (directory / 'logs/attempts.jsonl').read_text().splitlines()]
         def all_keys(value):

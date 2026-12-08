@@ -149,8 +149,8 @@ class LlamaCppGenerator:
                   if self.reasoning_budget is not None else None)
         generated = []
         seen = set()
-        start = time.monotonic()
         torch.manual_seed(seed)
+        start = time.monotonic()
         with torch.inference_mode():
             scores = self._forward(ids,len(ids),True,deadline,stop)
             prefill = time.monotonic()
@@ -171,10 +171,14 @@ class LlamaCppGenerator:
                 if token in self.eos or len(generated)==self.max_tokens:
                     break
                 scores=self._forward([token],len(ids)+step+1,False,deadline,stop)
-        self.last_timings={'prefill_seconds':prefill-start,'decode_seconds':time.monotonic()-prefill}
+        finished = time.monotonic()
+        model_compute_seconds = finished - start
+        self.last_timings = {'prefill_seconds': prefill - start, 'decode_seconds': finished - prefill,
+                             'model_compute_seconds': model_compute_seconds}
         finish_reason='stop' if generated[-1] in self.eos else 'length'
         response=_qwen_response(self,generated,self.last_usage,finish_reason)
         response['metadata'].update(self.last_timings,worker_model_loads=self.model_loads)
+        response['generation_seconds'] = model_compute_seconds + response['metadata']['detokenization_seconds']
         return response
 
     async def generate(self, ids, seed, request_id):

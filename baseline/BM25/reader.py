@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import re
+from time import perf_counter
 
 import torch
 from transformers import T5Config, T5ForConditionalGeneration, T5Tokenizer
@@ -56,26 +57,38 @@ class FiDReader:
                     for evidence in evidences]
         features = self.tokenizer(passages, truncation=False, verbose=False)['input_ids']
         truncated_count = sum(len(ids) > self.max_input_tokens for ids in features)
+        inputs = self.tokenizer(passages, padding='max_length', truncation=True,
+                                max_length=self.max_input_tokens, return_tensors='pt')
+        input_tokens = int(inputs.attention_mask.sum().item())
+        inputs = inputs.to(self.device)
+        attention_mask = inputs.attention_mask.reshape(1, -1)
+        if self.device.type == 'cuda':
+            torch.cuda.synchronize(self.device)
 
-        encoder_states, masks = [], []
+        encoder_states = []
+        model_started = perf_counter()
         for offset in range(0, len(passages), self.encoder_batch_size):
-            batch = passages[offset:offset + self.encoder_batch_size]
-            inputs = self.tokenizer(batch, padding='max_length', truncation=True,
-                                    max_length=self.max_input_tokens, return_tensors='pt').to(self.device)
-            hidden = self.model.encoder(**inputs, return_dict=True).last_hidden_state
+            batch = {name: values[offset:offset + self.encoder_batch_size] for name, values in inputs.items()}
+            hidden = self.model.encoder(**batch, return_dict=True).last_hidden_state
             encoder_states.append(hidden.flatten(0, 1).unsqueeze(0))
-            masks.append(inputs.attention_mask.flatten().unsqueeze(0))
 
         # Each passage has its own encoder positions. The decoder cross-attends to all passages.
-        attention_mask = torch.cat(masks, dim=1)
         encoder_outputs = BaseModelOutput(last_hidden_state=torch.cat(encoder_states, dim=1))
         output_ids = self.model.generate(
             encoder_outputs=encoder_outputs, attention_mask=attention_mask,
             do_sample=False, num_beams=1, max_length=50,
         )
-        answer = self.tokenizer.decode(output_ids[0], skip_special_tokens=True).strip()
-        return answer, {
+        if self.device.type == 'cuda':
+            torch.cuda.synchronize(self.device)
+        model_finished = perf_counter()
+        answer = self.tokenizer.decode(output_ids[0], skip_special_tokens=True)
+        detokenization_seconds = perf_counter() - model_finished
+        model_compute_seconds = model_finished - model_started
+        return answer.strip(), {
             'encoded_evidence_count': len(passages),
             'truncated_evidence_count': truncated_count,
-            'input_tokens': int(attention_mask.sum().item()),
+            'input_tokens': input_tokens,
+            'model_compute_seconds': model_compute_seconds,
+            'detokenization_seconds': detokenization_seconds,
+            'generation_seconds': model_compute_seconds + detokenization_seconds,
         }

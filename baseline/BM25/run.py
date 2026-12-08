@@ -3,7 +3,6 @@
 import argparse
 import json
 from pathlib import Path
-from time import perf_counter
 
 from answers import answer_for_hero
 from retrieval import BM25Retriever
@@ -82,7 +81,6 @@ def main():
     with (run_dir / 'predictions.jsonl').open('x', encoding='utf-8') as predictions, \
          (run_dir / 'details.jsonl').open('x', encoding='utf-8') as details:
         for question_id, question in questions.items():
-            start = perf_counter()
             hits = retriever.retrieve(question, args.k)
             evidences = [evidence for evidence, _ in hits]
             record_ids = list(dict.fromkeys(evidence.record_id for evidence in evidences))
@@ -99,7 +97,6 @@ def main():
                 if answer:
                     prediction['answers'] = [answer]
                 detail.update(info, generated_answer=generated, answer_selection=selection)
-            detail['elapsed_seconds'] = perf_counter() - start
             write_jsonl(predictions, prediction)
             write_jsonl(details, detail)
     print(f'Predictions saved to {run_dir / "predictions.jsonl"}', flush=True)
