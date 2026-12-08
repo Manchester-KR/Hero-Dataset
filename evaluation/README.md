@@ -90,14 +90,14 @@ A whole-table citation is structurally legal for any corpus table, but a method 
 
 ## Quality metrics
 
-All ten columns are computed per question, macro-averaged over the fixed 500 questions, and multiplied by 100. Gold retrieval records are each question's deduplicated `source_record_id` values: atomic statements for KG, complete parents for tables and infoboxes.
+All seven columns are computed per question, macro-averaged over the fixed 500 questions, and multiplied by 100. Gold retrieval records are each question's deduplicated `source_record_id` values: atomic statements for KG, complete parents for tables and infoboxes. Precision and Recall use the complete returned source set, with no rank cutoff; they are not calculated from pooled counts across questions. The submission limit remains 100 unique records.
 
 | Family | Columns | Per-question definition |
 | --- | --- | --- |
-| Precision | `Precision@5`, `Precision@10` | Gold records among the top K records divided by K; unfilled ranks contribute zero |
-| Recall | `Recall@5`, `Recall@10` | Gold records among the top K records divided by this question's Gold-record count |
-| Hit | `Hit@5`, `Hit@10` | 1 if any top-K record is Gold; otherwise 0 |
-| MRR | `MRR@100` | Reciprocal rank of the first Gold record within 100; otherwise 0 |
+| Precision | `Precision` | Gold records in the complete returned set divided by the returned-record count; 0 for an empty return |
+| Recall | `Recall` | Gold records in the complete returned set divided by this question's Gold-record count; 0 for an empty return |
+| Hit | `Hit@50` | 1 if any of the first 50 returned records is Gold; otherwise 0 |
+| MRR | `MRR@50` | Reciprocal rank of the first Gold record within the first 50 returned records; otherwise 0 |
 | Answer Set F1 | `Answer Set F1` | `2 * overlap / (predicted_count + gold_count)` for normalized text sets |
 | Answer Set EM | `Answer Set EM` | 1 when normalized predicted/gold text sets are equal; otherwise 0 |
 | Answer LLM | `Answer LLM` | Complete answer matches all gold answers AND the cited evidence supports every answer under the question's conditions: 1; either check fails: 0 |
@@ -120,11 +120,11 @@ The local judge reuses the method’s `non_thinking` sampling profile: `enable_t
 
 Only `equivalent` and `different` are accepted. Other outputs, including `uncertain`, are invalid and are never translated into a score. Operational errors, timeouts, and invalid output remain pending with `null` scores; inability to run a judge is not an incorrect answer. If a completed question remains unresolved, aggregate Answer LLM is `null`; retrieval and F1/EM remain available. Missing or failed method predictions still contribute zero in the full denominator.
 
-Cache context binds the question, complete prediction fields, gold answers, selected citation contents and context, corpus fingerprint, prompt/version, backend, model, and runtime configuration. Pair keys are SHA-256 hashes of this complete judgment input. Judge version `hero-answer-evidence-v5-en` and scorer `hero-quality-scorer-v12` identify model-only semantic judgments for every completed prediction. Only the current joint evaluator and its `strict_binary_label` output contract are supported. A mismatched cache is rejected, without conversion or fallback; use a fresh cache path or run directory and recompute Answer LLM. The dataset remains v1.0.0 because its contents have not changed. Compare Answer LLM results only with the same metric version and judge configuration; scores from an earlier rule or another judge are not interchangeable. Only judge context and binary decisions are cached; judge calls, tokens, time, and cost statistics are not logged.
+Cache context binds the question, complete prediction fields, gold answers, selected citation contents and context, corpus fingerprint, prompt/version, backend, model, and runtime configuration. Pair keys are SHA-256 hashes of this complete judgment input. The current evaluator uses scorer `hero-quality-scorer-v13` and judge version `hero-answer-evidence-v5-en`, with model-only semantic judgments for every completed prediction. Only the current joint evaluator and its `strict_binary_label` output contract are supported. A mismatched cache is rejected, without conversion or fallback; use a fresh cache path or run directory and recompute Answer LLM. The dataset remains v1.0.0 because its contents have not changed. Compare Answer LLM results only with the same metric version and judge configuration; scores from an earlier rule or another judge are not interchangeable. Only judge context and binary decisions are cached; judge calls, tokens, time, and cost statistics are not logged.
 
 ## Outputs and self-checks
 
-- `summary.json`: ten quality columns, missing/failed counts, `answer_llm_status`, and `pending_answer_llm_questions`.
+- `summary.json`: seven quality columns, missing/failed counts, `answer_llm_status`, and `pending_answer_llm_questions`.
 - `per_question.jsonl`: all 500 results, normalized answer counts, and unconfirmed citation keys.
 - `run_manifest.json`: input/data/evaluator bindings and `answer_llm_context` when judging runs.
 - `validation_errors.json`: rejected submission locations/reasons; no official score is produced.

@@ -15,9 +15,9 @@ DEFAULT_DATA = ROOT / 'Data'
 DATASET_VERSION = '1.0.0'
 DATA_FORMAT_VERSION = '1.0.0'
 GOLD_VERSION = 'human-curated-final500-2026-11-25-atomic-kg-v1.0.0'
-VERSION = 'hero-quality-scorer-v12'
-METRICS = ('MRR@100', 'Hit@5', 'Hit@10', 'Precision@5', 'Precision@10',
-           'Recall@5', 'Recall@10', 'Answer Set F1', 'Answer Set EM', 'Answer LLM')
+VERSION = 'hero-quality-scorer-v13'
+METRICS = ('MRR@50', 'Hit@50', 'Precision', 'Recall',
+           'Answer Set F1', 'Answer Set EM', 'Answer LLM')
 UNAVAILABLE_METRICS = dict.fromkeys(
     ('Sufficiency@5', 'Sufficiency@10', 'Grounded EM'),
     'Not reported: the public gold references do not specify sufficient AND/OR proof combinations.')
@@ -280,13 +280,13 @@ def evaluate(submissions, assets):
         result = {'question_id': qid, 'status': status, **{metric: 0 for metric in METRICS}}
         ranking = row.get('retrieved_record_ids', []) if row is not None else []
         positives = set(gold['relevant_record_ids'])
-        for k in (5, 10):
-            hits = len(set(ranking[:k]) & positives)
-            result['Hit@' + str(k)] = int(bool(hits))
-            result['Precision@' + str(k)] = hits / k
-            result['Recall@' + str(k)] = hits / len(positives)
-        result['MRR@100'] = next((1 / i for i, rid in enumerate(ranking[:100], start=1)
-                                 if rid in positives), 0)
+        retrieved = set(ranking)
+        hits = len(retrieved & positives)
+        result['Precision'] = hits / len(retrieved) if retrieved else 0
+        result['Recall'] = hits / len(positives)
+        result['Hit@50'] = int(bool(set(ranking[:50]) & positives))
+        result['MRR@50'] = next((1 / i for i, rid in enumerate(ranking[:50], start=1)
+                                if rid in positives), 0)
         if status == 'completed':
             result['Answer LLM'] = None
             result.update(answer_scores(qid, row.get('answers', []), assets))

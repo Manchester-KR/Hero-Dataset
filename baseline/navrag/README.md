@@ -74,7 +74,7 @@ Chunks rank by descending cosine score. The current implementation leaves equal-
 
 The top K chunks select complete KG statements, tables, or infoboxes. Restore those records, deduplicate by source ID in first-hit order, and pass them to the prompt. A KG hit restores one complete qualified statement. If fewer than K records remain, do not retrieve more to fill the count.
 
-Retrieval evaluation independently retains up to 100 unique records: atomic statements for KG and complete parents for tables/infoboxes. A record's score is its highest chunk score; exact all-chunk ranking is aggregated in first-hit order. This ranking supports Precision@5/10, Recall@5/10, Hit@5/10, and MRR@100, even when generation fails. Extra evaluation candidates are not passed to generation.
+Retrieval evaluation independently retains up to 100 unique records: atomic statements for KG and complete parents for tables/infoboxes. A record's score is its highest chunk score; exact all-chunk ranking is aggregated in first-hit order. Precision and Recall use this complete returned source set; Hit@50 and MRR@50 use only its first 50 ranks. Retrieval is scored even when generation fails. Extra evaluation candidates are not passed to generation.
 
 Qwen's actual tokenizer checks the complete prompt plus output reservation. A context overflow fails with the observed length and configuration. The code does not reduce K, remove sources, or crop full evidence automatically. API context limits are enforced by the provider rather than a Qwen-tokenizer estimate. Large-K context feasibility still requires trials.
 

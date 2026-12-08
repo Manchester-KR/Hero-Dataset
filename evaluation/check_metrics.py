@@ -59,31 +59,59 @@ submissions, errors = validate_submissions([row], assets)
 assert not errors
 summary, results = evaluate(submissions, assets)
 result = results[0]
-assert result['Hit@5'] == result['Hit@10'] == 1 and result['MRR@100'] == .5
-assert result['Precision@5'] == 1 / 5 and result['Precision@10'] == 1 / 10
-assert result['Recall@5'] == result['Recall@10'] == .5
+assert result['Hit@50'] == 1 and result['MRR@50'] == .5
+assert result['Precision'] == result['Recall'] == .5
 assert result['Answer Set F1'] == result['Answer Set EM'] == 1
 assert result['Answer LLM'] is None and summary['metrics']['Answer LLM'] is None
 assert summary['status'] == 'scored' and summary['answer_llm_status'] == 'not_evaluated'
 assert summary['dataset_version'] == '1.0.0'
-assert summary['metrics']['Precision@5'] == 20 and summary['metrics']['Recall@10'] == 50
+assert summary['metrics']['Precision'] == summary['metrics']['Recall'] == 50
+assert summary['evaluator_version'] == 'hero-quality-scorer-v13'
+assert set(summary['metrics']) == set(summary['supported_metrics']) == {
+    'Precision', 'Recall', 'Hit@50', 'MRR@50', 'Answer Set F1', 'Answer Set EM', 'Answer LLM'}
 assert 'pending_answer_pairs' not in summary
 
-later_ranking = ['noise' + str(i) for i in range(5)] + ['r1', 'r2']
-assets['records'].update({rid: ('kb', {}) for rid in later_ranking})
+noise = ['noise' + str(i) for i in range(50)]
+later_ranking = noise[:49] + ['r1', 'r2']
+assets['records'].update({rid: ('kb', {}) for rid in noise})
 submissions, errors = validate_submissions([{**row, 'retrieved_record_ids': later_ranking}], assets)
 assert not errors
 _, results = evaluate(submissions, assets)
 result = results[0]
-assert result['MRR@100'] == 1 / 6 and result['Hit@5'] == 0 and result['Hit@10'] == 1
-assert result['Precision@5'] == 0 and result['Precision@10'] == .2
-assert result['Recall@5'] == 0 and result['Recall@10'] == 1
+assert result['MRR@50'] == 1 / 50 and result['Hit@50'] == 1
+assert result['Precision'] == 2 / 51 and result['Recall'] == 1
+
+submissions, errors = validate_submissions([{**row, 'retrieved_record_ids': noise + ['r1']}], assets)
+assert not errors
+_, results = evaluate(submissions, assets)
+result = results[0]
+assert result['Precision'] == 1 / 51 and result['Recall'] == .5
+assert result['Hit@50'] == result['MRR@50'] == 0
+
+macro_assets = deepcopy(assets)
+macro_assets['gold'] = {
+    qid: {'answer_items': [{'label': 'correct'}], 'relevant_record_ids': relevant}
+    for qid, relevant in [('short', ['r1']), ('long', ['r1', 'r2']), ('empty', ['r1', 'r2', 'r3'])]}
+macro_assets['samples'] = {qid: {'question': 'Example?'} for qid in macro_assets['gold']}
+macro_assets['citation_maps'] = {qid: {} for qid in macro_assets['gold']}
+macro_assets['records']['r3'] = ('kb', {})
+submissions, errors = validate_submissions([
+    {'question_id': 'short', 'retrieved_record_ids': ['r1']},
+    {'question_id': 'long', 'retrieved_record_ids': ['r1', *noise[:3]]},
+    {'question_id': 'empty', 'retrieved_record_ids': []}], macro_assets)
+assert not errors
+macro_summary, macro_results = evaluate(submissions, macro_assets)
+assert macro_summary['metrics']['Precision'] == 100 * (1 + .25 + 0) / 3
+assert macro_summary['metrics']['Recall'] == 50
+assert macro_summary['metrics']['Precision'] != 100 * 2 / 5
+assert macro_summary['metrics']['Recall'] != 100 * 2 / 6
+assert all(macro_results[2][name] == 0 for name in ('Precision', 'Recall', 'Hit@50', 'MRR@50'))
 
 for status in ('failed', 'timeout', 'refused'):
     _, results = evaluate({'q': {**row, 'status': status}}, assets)
     result = results[0]
-    assert result['MRR@100'] == .5 and result['Hit@5'] == 1
-    assert result['Precision@5'] == .2 and result['Recall@5'] == .5
+    assert result['MRR@50'] == .5 and result['Hit@50'] == 1
+    assert result['Precision'] == result['Recall'] == .5
     assert result['Answer Set F1'] == result['Answer Set EM'] == result['Answer LLM'] == 0
 for submissions in ({}, {'q': {'question_id': 'q', 'answers': []}}):
     current_summary, results = evaluate(submissions, assets)
@@ -207,4 +235,4 @@ for incomplete in (traces[:2], [{key: value for key, value in traces[0].items() 
     assert all(value is None for value in unknown['metrics']['LLM Tokens per Question'].values())
     assert unknown['metrics']['LLM Calls per Question'] is unknown['metrics']['LLM Generation Time per Question'] is None
 
-print('PASS: NFC text sets preserve punctuation/symbols; all 500 QA gold answers, retrieval/citation validation, and successful-generation efficiency accounting.')
+print('PASS: full-return macro Precision/Recall, Hit/MRR@50 boundaries, strict answer sets, all 500 QA answers, citations, and successful-generation efficiency.')

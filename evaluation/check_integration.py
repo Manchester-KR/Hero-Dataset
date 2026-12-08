@@ -44,7 +44,9 @@ async def check():
         with patch.object(run, 'load_assets', return_value=assets), patch.object(judge, 'make_generator') as make:
             result = await run.evaluate_predictions(predictions, directory / 'offline')
             assert result['metrics']['Answer Set F1'] == result['metrics']['Answer Set EM'] == 0
-            assert result['metrics']['Recall@5'] == result['metrics']['MRR@100'] == 50
+            assert result['metrics']['Precision'] == result['metrics']['Recall'] == 50
+            assert result['metrics']['Hit@50'] == result['metrics']['MRR@50'] == 50
+            assert set(result['metrics']) == set(score.METRICS)
             assert result['metrics']['Answer LLM'] is None
             assert result['answer_llm_status'] == 'not_evaluated' and result['status'] == 'scored'
             make.assert_not_called()
