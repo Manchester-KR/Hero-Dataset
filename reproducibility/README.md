@@ -22,13 +22,13 @@ The `nvidia-smi` banner describes the driver. PyTorch, Faiss, and the native wor
 
 The [Conda lock](hero-runtime-conda-linux-64.lock) captures the installed Linux x86-64 package builds and archive hashes. The [pip lock](hero-runtime-pip-linux-64.txt) captures the PyTorch CUDA wheels and the full set of installed pip package versions. Key versions include NumPy 2.3.5, Transformers 5.20.2, Hugging Face Hub 2.4.0, Tokenizers 0.23.3, SentencePiece 0.2.3, PyYAML 6.0.3, HTTPX 0.28.1, and tqdm 4.70.1. BM25 + FiD also uses [rank-bm25 0.2.2 and RapidFuzz 3.14.3](../baseline/BM25/requirements.txt) in a separate project-local target.
 
-Run from the repository root. Use the explicit locks on a compatible Linux x86-64 host. The lock includes the recorded x86-64-v4 package selection. For a different CPU or platform, resolve compatible builds from the [environment specification](../baseline/NavReg/environment.yml) and record the resulting environment separately.
+Run from the repository root. Use the explicit locks on a compatible Linux x86-64 host. The lock includes the recorded x86-64-v4 package selection. For a different CPU or platform, resolve compatible builds from the [environment specification](../baseline/navrag/environment.yml) and record the resulting environment separately.
 
 ```bash
 conda create -n Hero --file reproducibility/hero-runtime-conda-linux-64.lock
 conda activate Hero
 python -m pip install --no-deps -r reproducibility/hero-runtime-pip-linux-64.txt
-python -m pip install --no-deps --no-build-isolation -e baseline/NavReg
+python -m pip install --no-deps --no-build-isolation -e baseline/navrag
 python -m pip check
 python -m pip install --no-deps --target outputs/bm25/deps -r baseline/BM25/requirements.txt
 export PYTHONPATH="$PWD/outputs/bm25/deps${PYTHONPATH:+:$PYTHONPATH}"
@@ -92,7 +92,7 @@ cp "$build/bin/libggml-cuda.so" "$runtime/lib/libggml-cuda.so"
 
 /usr/bin/g++-13 -O2 -std=c++17 \
   -I"$llama_root/source/include" -I"$llama_root/source/ggml/include" \
-  baseline/NavReg/native/llama_q8_worker.cpp \
+  baseline/navrag/native/llama_q8_worker.cpp \
   -L"$runtime/lib" -Wl,-rpath,"$runtime/lib" -l:libllama.so.1 -l:libggml.so.1 \
   -o "$runtime/hero-navreg-worker"
 ```
@@ -101,7 +101,7 @@ cp "$build/bin/libggml-cuda.so" "$runtime/lib/libggml-cuda.so"
 
 Naive RAG generation used repository commit `63d642c644226ae5a96e451f35018c6f07d8d2bb`. BM25 + FiD uses the baseline published in `475b516d95665e0e6d22c2861fd6bf4429bfb3e9`. Both saved prediction sets were scored with the evaluation code in `475b516d95665e0e6d22c2861fd6bf4429bfb3e9` using `hero-quality-scorer-v12` and the local `hero-answer-evidence-v5-en` judge. Use a fresh run directory when comparing with the joint answer-and-evidence judge.
 
-- **Naive RAG.** BGE Large with 512-token inputs, 10% overlap, normalized float32 embeddings, and exact FAISS inner-product retrieval. Restore and deduplicate full parent records from the first 100 chunks. Use a 262,144-token context, a 231,424-token input budget, the non-thinking 2,048-token output budget, Q8_0 K/V, and the 10,240-token llama.cpp micro-batch. The run seed is `20261201`. Sampling settings are pinned in [the method configuration](../baseline/NavReg/configs/method.yml).
+- **Naive RAG.** BGE Large with 512-token inputs, 10% overlap, normalized float32 embeddings, and exact FAISS inner-product retrieval. Restore and deduplicate full parent records from the first 100 chunks. Use a 262,144-token context, a 231,424-token input budget, the non-thinking 2,048-token output budget, Q8_0 K/V, and the 10,240-token llama.cpp micro-batch. The run seed is `20261201`. Sampling settings are pinned in [the method configuration](../baseline/navrag/configs/method.yml).
 - **BM25 + FiD.** BM25Okapi over evidence units. Select the highest-scoring 100 and deduplicate in rank order. Use every remaining input with a 200-token per-evidence cap, encoder batches of 16, and greedy generation with `max_length=50`. The archived profiling run used seed `20261201`. Its timing included input formatting and tokenization. The current reader records model computation plus output detokenization under the shared local timing protocol.
 
 ```bash

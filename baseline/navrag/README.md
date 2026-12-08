@@ -11,9 +11,9 @@ Method rules are in `configs/method.yml` relative to this directory. Runtime pat
 Use Conda `Hero` with Python 3.11. The [reproducibility guide](../../reproducibility/README.md) pins every recorded package and documents the A6000 driver, CUDA components, and native worker build. The compact `environment.yml` specifies the main dependencies. The API adapter uses HTTPX directly.
 
 ```bash
-conda env create -f baseline/NavReg/environment.yml
+conda env create -f baseline/navrag/environment.yml
 conda activate Hero
-python -m pip install -e baseline/NavReg
+python -m pip install -e baseline/navrag
 ```
 
 The reference llama.cpp CUDA backend was compiled for the RTX A6000 at SM 8.6. Use the build instructions in the reproducibility guide for that GPU. Run a small debug job on the target GPU to check the loaded backend and the input budget before timing a full experiment.

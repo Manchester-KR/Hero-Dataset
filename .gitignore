@@ -32,17 +32,17 @@ test_*.py
 /Data/*.tar.gz
 
 # Existing NavReg environment/setup archives moved with the method directory.
-/baseline/NavReg/README.txt
-/baseline/NavReg/PROJECT_PLAN.txt
-/baseline/NavReg/SETUP_REPORT.txt
-/baseline/NavReg/verification.json
-/baseline/NavReg/CHECKSUMS.sha256
-/baseline/NavReg/conda-linux-64.lock.txt
-/baseline/NavReg/requirements-pip.lock.txt
-/baseline/NavReg/setup_logs/
+/baseline/navrag/README.txt
+/baseline/navrag/PROJECT_PLAN.txt
+/baseline/navrag/SETUP_REPORT.txt
+/baseline/navrag/verification.json
+/baseline/navrag/CHECKSUMS.sha256
+/baseline/navrag/conda-linux-64.lock.txt
+/baseline/navrag/requirements-pip.lock.txt
+/baseline/navrag/setup_logs/
 
 # Local implementation handbook; excluded from GitHub and release exports.
-/baseline/NavReg/IMPLEMENTATION_GUIDE_LOCAL.txt
+/baseline/navrag/IMPLEMENTATION_GUIDE_LOCAL.txt
 
 # Private server submission and resource-sharing scripts.
 /Hero Command/

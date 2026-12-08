@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/NavReg/src')]
+sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/navrag/src')]
 import answer_llm
 import judge
 import run

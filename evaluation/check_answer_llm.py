@@ -11,7 +11,7 @@ import tempfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/NavReg/src')]
+sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/navrag/src')]
 import answer_llm
 import judge
 from kg_identity import statement_identity

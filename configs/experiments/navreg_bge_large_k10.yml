@@ -1,7 +1,7 @@
 # One complete experiment; memory and context budgets need hardware validation.
 status: first_implementation
 method: NavReg
-method_config: ../../baseline/NavReg/configs/method.yml
+method_config: ../../baseline/navrag/configs/method.yml
 chunk_k: 10
 scope: full_dataset
 # Inherit method_config; run once without automatically sweeping K or seeds.
