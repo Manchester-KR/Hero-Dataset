@@ -6,7 +6,7 @@ The implementation includes serialization, GPU embedding and Faiss, full-source 
 
 Method rules are in `configs/method.yml` relative to this directory. Runtime paths and token budgets are in the repository's `configs/runtime.yml`; relative paths resolve from that configuration file's directory.
 
-The Python distribution is `hero-naive-rag`; the command module is `naive_rag`. Existing serialized data, indexes, runs, and caches retain their original bound tags and configurations. Rebuild serialized data and indexes and start fresh runs and caches for the current names, or use the frozen commit recorded with a historical run; do not rewrite archived manifests or cache contexts.
+The Python distribution is `hero-naive-rag`; the command module is `naive_rag`.
 
 ## Environment and serialization
 

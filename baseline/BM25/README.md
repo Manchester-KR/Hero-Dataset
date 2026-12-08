@@ -39,7 +39,7 @@ Published checkpoint SHA-256 as downloaded is `2eb0bab61cb202580f7051924fc122dce
 
 ## Run and evaluate
 
-The default command below evaluates retrieval and strict answer-set metrics. Add `--answer-llm` to evaluate complete answers jointly with cited support using the current Hero judge. This FiD baseline emits an empty citation list. The joint judge receives no cited evidence for these predictions. Use fresh metric and cache paths when re-evaluating archived answer-only results.
+The default command below evaluates retrieval and strict answer-set metrics. Add `--answer-llm` to evaluate complete answers jointly with cited support using the current Hero judge. This FiD baseline emits an empty citation list. The joint judge receives no cited evidence for these predictions.
 
 ```bash
 python baseline/BM25/run.py --k 5 --run-dir outputs/bm25/k5
