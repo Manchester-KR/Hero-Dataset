@@ -36,25 +36,25 @@ Each KG line is one canonical statement: subject, relation, typed value, and the
 
 KG collection assignment occurs after content deduplication. Confirmed Golden Evidence takes priority, then distractors 1, 2, and 3 in order. Distractor 1 contains model-proposed candidates not selected as support during human review, including unselected statements within a source record that also contains confirmed Golden support. A fact selected as Golden anywhere still takes priority over every distractor origin. **Distractor evidence** is the union of distractors 1–3; the **evidence pool** combines Golden Evidence with those distractors. These provisional distractor categories correspond to paper categories N1, N2, and N3. Exact canonical KG content is disjoint across the four collections; this does not establish semantic inequivalence or exhaustive negative relevance.
 
-## Navreg (Naive RAG) baseline
+## Naive RAG baseline
 
-Navreg uses **BAAI/bge-large-en-v1.5** dense retrieval with a 512-token embedding limit and approximately 10% chunk overlap. Generation uses **Qwen3.8-27B UD-Q4_K_M** through llama.cpp with Q8_0 KV and a 2,048-token final-answer budget. Set paths and context/output budgets in `configs/runtime.yml`; see the [baseline instructions](baseline/navrag/README.md) for environment setup and hardware requirements.
+Naive RAG uses **BAAI/bge-large-en-v1.5** dense retrieval with a 512-token embedding limit and approximately 10% chunk overlap. Generation uses **Qwen3.8-27B UD-Q4_K_M** through llama.cpp with Q8_0 KV and a 2,048-token final-answer budget. Set paths and context/output budgets in `configs/runtime.yml`; see the [baseline instructions](baseline/naive_rag/README.md) for environment setup and hardware requirements.
 
 For a fresh baseline installation, serialize the v1.0.0 data and build an index:
 
 ```bash
-bash scripts/prepare_data.sh --output-dir outputs/serialized/navreg-fixed-serialization-v3
+bash scripts/prepare_data.sh --output-dir outputs/serialized/naive-rag-fixed-serialization-v3
 bash scripts/build_index.sh \
-  --serialized-dir outputs/serialized/navreg-fixed-serialization-v3 \
+  --serialized-dir outputs/serialized/naive-rag-fixed-serialization-v3 \
   --output-dir outputs/indexes/bge_large_atomic_kg_v1_0
 bash scripts/run_experiment.sh \
-  --experiment configs/experiments/navreg_bge_large_k5.yml \
+  --experiment configs/experiments/naive_rag_bge_large_k5.yml \
   --index-dir outputs/indexes/bge_large_atomic_kg_v1_0 \
   --run-dir outputs/runs/atomic_kg_v1_0
 bash scripts/evaluate.sh --predictions /path/to/v1.0.0/predictions.jsonl --output-dir outputs/v1.0.0-run/metrics
 ```
 
-Use matching data, serialization, and index paths for every command. Evaluation outputs and caches are bound to the dataset and evaluator configuration. Internal serialization identifiers such as `navreg-fixed-serialization-v3` describe the baseline protocol independently of the dataset release version. No baseline scores are supplied with this release.
+Use matching data, serialization, and index paths for every command. Evaluation outputs and caches are bound to the dataset and evaluator configuration. Internal serialization identifiers such as `naive-rag-fixed-serialization-v3` describe the baseline protocol independently of the dataset release version. No baseline scores are supplied with this release.
 
 ## BM25 + FiD baseline
 

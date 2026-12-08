@@ -2,7 +2,7 @@
 
 **v1.0.0 — official release, published 3 December 2026 on [Zenodo](https://zenodo.org/records/24781138), DOI [10.5281/zenodo.24781138](https://doi.org/10.5281/zenodo.24781138).** The dataset contains 500 human-confirmed questions (245 `movies`, 255 `tvseries`), 665 answer items, and 2,291 golden evidence uses. Each KG record is one unique complete statement with all qualifiers. There is one evaluation set, without an additional train/development split.
 
-The dataset and on-disk schema version is `1.0.0`. KG identity uses `canonical-v1`. Baseline protocol identifiers, including `navreg-fixed-serialization-v3`, have their own independent versions. Future compatible corrections will use `1.0.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
+The dataset and on-disk schema version is `1.0.0`. KG identity uses `canonical-v1`. Baseline protocol identifiers, including `naive-rag-fixed-serialization-v3`, have their own independent versions. Future compatible corrections will use `1.0.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
 
 ## Download and installation
 

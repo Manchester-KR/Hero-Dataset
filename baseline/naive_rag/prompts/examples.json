@@ -1,5 +1,5 @@
 {
-  "version": "navreg-few-shot-v1",
+  "version": "naive-rag-few-shot-v1",
   "examples": [
     {
       "example_id": "demo_1",

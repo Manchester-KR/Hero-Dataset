@@ -18,10 +18,10 @@ python -m pip install --no-deps --target outputs/bm25/deps -r baseline/BM25/requ
 export PYTHONPATH="$PWD/outputs/bm25/deps${PYTHONPATH:+:$PYTHONPATH}"
 ```
 
-The default corpus path is `outputs/serialized/navreg-fixed-serialization-v3/records.jsonl`. If missing, create it with the shared serializer.
+The default corpus path is `outputs/serialized/naive-rag-fixed-serialization-v3/records.jsonl`. If missing, create it with the shared serializer.
 
 ```bash
-bash scripts/prepare_data.sh --output-dir outputs/serialized/navreg-fixed-serialization-v3
+bash scripts/prepare_data.sh --output-dir outputs/serialized/naive-rag-fixed-serialization-v3
 ```
 
 The default reader path is `outputs/bm25/models/convinse-fid`. To reproduce it, download the [CONVINSE release archive](https://qa.mpi-inf.mpg.de/convinse/convmix_data/convinse.zip), then extract only the reader files. The tokenizer is loaded from `t5-base`. Set `HF_HOME` to use an existing Hugging Face cache, or pass `--tokenizer` with a local copy.

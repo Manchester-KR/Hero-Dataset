@@ -163,7 +163,7 @@ async def run_questions(config, questions, directory, journal, documents, embedd
         prediction = {'question_id': qid, 'status': status,
                       'retrieved_record_ids': retrieval['retrieved_record_ids'], 'answers': answers, 'citations': citations}
         json.dumps(prediction, ensure_ascii=False)
-        trace = {'trace_version': 'navreg-trace-v2', 'question_id': qid, 'status': status,
+        trace = {'trace_version': 'naive-rag-trace-v2', 'question_id': qid, 'status': status,
                  'retrieval': retrieval, 'visible_evidence': evidence, 'citation_labels': labels, 'error': error,
                  'attempts_complete': True, 'llm_attempts': attempts}
         journal.append({'event': 'committed', 'question_id': qid, 'prediction': prediction, 'trace': trace})
@@ -197,7 +197,7 @@ async def run_experiment(config, directory=None, index_dir=None, serialized_dir=
             or json.loads((source / 'summary.json').read_text()).get('serialization_version') != SERIALIZATION_VERSION):
         raise ValueError('index or serialized sources use an incompatible version; rebuild for the atomic KG corpus')
     assets = {name: Path(path).read_text() for name, path in config['prompt_files'].items()}
-    manifest = {'run_version': 'navreg-run-v2', 'config': config, 'index_dir': str(bundle.resolve()),
+    manifest = {'run_version': 'naive-rag-run-v2', 'config': config, 'index_dir': str(bundle.resolve()),
                 'index_metadata': bundle_manifest, 'serialized_dir': str(source.resolve()), 'prompt_assets': assets,
                 'question_order': order, 'questions': [{'question_id': qid, 'question': questions[qid]} for qid in order],
                 'scope': 'debug' if debug else 'formal',

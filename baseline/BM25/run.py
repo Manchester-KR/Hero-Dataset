@@ -24,7 +24,7 @@ def arguments():
     parser.add_argument('--k', type=positive_int, default=100, help='BM25 evidence limit before deduplication')
     parser.add_argument('--max-input-tokens', type=positive_int, default=200, help='T5 tokens per formatted evidence')
     parser.add_argument('--records', type=Path,
-                        default=PROJECT / 'outputs/serialized/navreg-fixed-serialization-v3/records.jsonl')
+                        default=PROJECT / 'outputs/serialized/naive-rag-fixed-serialization-v3/records.jsonl')
     parser.add_argument('--questions', type=Path, default=PROJECT / 'Data' / 'qa_pairs.jsonl')
     parser.add_argument('--checkpoint', type=Path, default=OUTPUTS / 'models' / 'convinse-fid')
     parser.add_argument('--tokenizer', default='t5-base')

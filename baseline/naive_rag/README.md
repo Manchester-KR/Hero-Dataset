@@ -1,19 +1,21 @@
-# Navreg (Naive RAG) baseline
+# Naive RAG baseline
 
-The Hero Dataset Navreg baseline uses fixed serialization of KG, table, and infobox sources; native-tokenizer chunking; BGE Large dense embeddings; one unified dense index; one retrieval pass; and LLM answers with citations. There is no reranker.
+The Hero Dataset Naive RAG baseline uses fixed serialization of KG, table, and infobox sources; native-tokenizer chunking; BGE Large dense embeddings; one unified dense index; one retrieval pass; and LLM answers with citations. There is no reranker.
 
 The implementation includes serialization, GPU embedding and Faiss, full-source restoration, local llama.cpp and OpenAI Responses generation, failure recording, resume, and evaluation. The local baseline uses pinned BGE Large embeddings, the Qwen UD-Q4_K_M GGUF checkpoint, and Q8_0 KV.
 
 Method rules are in `configs/method.yml` relative to this directory. Runtime paths and token budgets are in the repository's `configs/runtime.yml`; relative paths resolve from that configuration file's directory.
+
+The Python distribution is `hero-naive-rag`; the command module is `naive_rag`. Existing serialized data, indexes, runs, and caches retain their original bound tags and configurations. Rebuild serialized data and indexes and start fresh runs and caches for the current names, or use the frozen commit recorded with a historical run; do not rewrite archived manifests or cache contexts.
 
 ## Environment and serialization
 
 Use Conda `Hero` with Python 3.11. The [reproducibility guide](../../reproducibility/README.md) pins every recorded package and documents the A6000 driver, CUDA components, and native worker build. The compact `environment.yml` specifies the main dependencies. The API adapter uses HTTPX directly.
 
 ```bash
-conda env create -f baseline/navrag/environment.yml
+conda env create -f baseline/naive_rag/environment.yml
 conda activate Hero
-python -m pip install -e baseline/navrag
+python -m pip install -e baseline/naive_rag
 ```
 
 The reference llama.cpp CUDA backend was compiled for the RTX A6000 at SM 8.6. Use the build instructions in the reproducibility guide for that GPU. Run a small debug job on the target GPU to check the loaded backend and the input budget before timing a full experiment.
@@ -21,7 +23,7 @@ The reference llama.cpp CUDA backend was compiled for the RTX A6000 at SM 8.6. U
 Install [Hero Dataset v1.0.0](https://zenodo.org/records/24781138), the initial release published on 3 December 2026, using the [data instructions](../../Data/README.md). The dataset JSONL files are distributed through Zenodo. Run from the repository root:
 
 ```bash
-bash scripts/prepare_data.sh --output-dir outputs/serialized/navreg-fixed-serialization-v3
+bash scripts/prepare_data.sh --output-dir outputs/serialized/naive-rag-fixed-serialization-v3
 ```
 
 `--workers` controls serialization threads (default 4); it does not authorize concurrent access to a shared GPU Faiss object. The output directory must not exist. Only these corpus files are read:
@@ -113,7 +115,7 @@ Example `provenance` records review status, original IDs, selectors, and upstrea
 | `llama_cpp` | `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M`, llama.cpp b13006 with a native SM 8.6 CUDA backend and Q8_0 KV |
 | `openai_api` | `gpt-6-luna`, OpenAI Responses |
 
-The server runtime selects `llama_cpp` in `configs/runtime.yml`. Its model weights and both KV caches stay on GPU. Navreg renders the same pinned Qwen template and applies the same sampling and reasoning budgets. The local worker is loaded once for a run and clears the previous request's context before each new prompt. The worker source is in `native/llama_q8_worker.cpp`; build it against the pinned llama.cpp libraries and set the model, worker and library paths in the runtime configuration. The CUDA log is saved under the run directory. The default uses a 10,240-token logical batch and micro-batch and computes logits only at the final input position during prefill. These settings were checked on the complete 226,297-token Hero-Dataset item 2138.
+The server runtime selects `llama_cpp` in `configs/runtime.yml`. Its model weights and both KV caches stay on GPU. Naive RAG renders the same pinned Qwen template and applies the same sampling and reasoning budgets. The local worker is loaded once for a run and clears the previous request's context before each new prompt. The worker source is in `native/llama_q8_worker.cpp`; build it against the pinned llama.cpp libraries and set the model, worker and library paths in the runtime configuration. The CUDA log is saved under the run directory. The default uses a 10,240-token logical batch and micro-batch and computes logits only at the final input position during prefill. These settings were checked on the complete 226,297-token Hero-Dataset item 2138.
 
 The local runtime uses only the `UD-Q4_K_M` GGUF weights and Q8_0 KV. The Qwen team tokenizer and generation metadata are pinned to revision `37561816e66b5b9153b1b64c10968c18c1e6f4a0`; install just the tokenizer files, the chat template, and `generation_config.json` at `generation.llama_cpp.tokenizer_path`.
 
@@ -180,17 +182,17 @@ From the repository root:
 
 ```bash
 bash scripts/build_index.sh \
-  --serialized-dir outputs/serialized/navreg-fixed-serialization-v3 \
+  --serialized-dir outputs/serialized/naive-rag-fixed-serialization-v3 \
   --output-dir outputs/indexes/bge_large_atomic_kg_v1_0
 bash scripts/run_experiment.sh \
-  --experiment configs/experiments/navreg_bge_large_k5.yml \
+  --experiment configs/experiments/naive_rag_bge_large_k5.yml \
   --index-dir outputs/indexes/bge_large_atomic_kg_v1_0 \
   --run-dir outputs/runs/atomic_kg_v1_0 --debug --limit 3
 ```
 
 Omit `--debug --limit 3` to run the complete 500 questions. `--config` selects runtime paths and budgets; `--backend openai_api` selects GPT; `--mode thinking` selects Qwen thinking. `--index-dir` selects an index bundle and `--serialized-dir` its complete source records. `--resume` continues an existing run under the same effective configuration.
 
-The default BGE Large index lives under `outputs/indexes/bge_large`. Build the index from the dataset serialization with the configured BGE Large encoder, and select matching `--serialized-dir`/`--index-dir` paths for each run. Select `configs/experiments/navreg_bge_large_k100.yml` for K=100. All K presets share the generation budgets from the runtime configuration.
+The default BGE Large index lives under `outputs/indexes/bge_large`. Build the index from the dataset serialization with the configured BGE Large encoder, and select matching `--serialized-dir`/`--index-dir` paths for each run. Select `configs/experiments/naive_rag_bge_large_k100.yml` for K=100. All K presets share the generation budgets from the runtime configuration.
 
 An index bundle contains `index.faiss`, `chunk_map.jsonl`, and `manifest.json` with settings/counts, not file digests. Embedding batch size is a runtime tuning setting. Model, chunking, representation, or precision changes require a matching rebuilt bundle.
 
@@ -200,13 +202,13 @@ Each run contains:
 - `runtime.json`: actual generator identity, embedding settings, and hardware.
 - `logs/attempts.jsonl`: durable request/question journal.
 - `predictions.jsonl`: the evaluator's five fields.
-- `trace.jsonl`: `navreg-trace-v2` visible evidence, selectors, and all QA attempts with statuses, actual token usage, and generation durations.
+- `trace.jsonl`: `naive-rag-trace-v2` visible evidence, selectors, and all QA attempts with statuses, actual token usage, and generation durations.
 - `efficiency.json`: `hero-successful-generation-efficiency-v4` averages completed model attempts over `generation_completed_questions`, including final answer-postprocessing failures.
 - `metrics/`: retrieval, strict answer-text set scores, and joint answer-and-evidence Answer LLM results for a full run.
 
 The runner reads only final question text from `Data/qa_pairs.jsonl`; answers, QA `evidence_refs`, and `Data/evidence_annotations.jsonl` are reserved for evaluation. The evaluator joins QA references to annotation `gold_units` to recover question-specific golden selectors; corpus collection labels are global. Each run owns its output and metrics/cache directories, which bind the configuration, dataset, and Gold labels. No baseline inference or benchmark score is included with this release. Full runs automatically score quality over all 500 questions. F1/EM use NFC, casefold, and whitespace-normalized answer-text sets, preserving all punctuation and symbols, without semantic matching or model calls. Answer LLM jointly checks complete answer correctness and actual cited-evidence support using local Qwen by default; `--answer-llm-backend api --answer-llm-config /path/to/answer-llm-api.json` selects a configured GPT/Claude judge instead. The judge makes both semantic checks for every completed prediction, including empty answers or missing citations. `--skip-judge` defers only Answer LLM. Operational judge failures remain unknown rather than incorrect; semantic uncertainty scores 0. Judge context and decisions are cached without token/time/call logs. Only decisions matching the current joint judge context can be reused; there is no compatibility fallback. Debug subsets summarize efficiency without claiming full-dataset quality. For normalization, judge configuration, and standalone commands, see [evaluation](../../evaluation/README.md).
 
-Efficiency divides completed model attempts' input/output/total tokens, calls, and generation durations by the number of questions with at least one completed model attempt. Later answer parsing or citation-validation failures do not remove those generations: the reference Navreg run therefore uses all 500 questions, while `successful_questions` remains 498 for final predictions. Three attempts with two completed attempts contribute two calls and the token counts and durations of those two attempts. The local llama.cpp backend records `generation_seconds` as the sum of model computation and output detokenization. Retrieval, context construction, prompt construction and tokenization, worker startup, and answer parsing fall outside this interval. API generation duration measures the adapter call and includes transport and provider wait. Raw QA logs retain failed and retried attempts for diagnostics.
+Efficiency divides completed model attempts' input/output/total tokens, calls, and generation durations by the number of questions with at least one completed model attempt. Later answer parsing or citation-validation failures do not remove those generations: the reference Naive RAG run therefore uses all 500 questions, while `successful_questions` remains 498 for final predictions. Three attempts with two completed attempts contribute two calls and the token counts and durations of those two attempts. The local llama.cpp backend records `generation_seconds` as the sum of model computation and output detokenization. Retrieval, context construction, prompt construction and tokenization, worker startup, and answer parsing fall outside this interval. API generation duration measures the adapter call and includes transport and provider wait. Raw QA logs retain failed and retried attempts for diagnostics.
 
 No completed model generations yields `null` means. Missing traces or unknown retained completed-attempt usage/duration make the affected mean `null`; unknown failed-attempt usage does not block completed-attempt token means. Reasoning is part of output and cached input part of input, without double-counting. These completed-generation averages do not represent total run resource usage or billing.
 

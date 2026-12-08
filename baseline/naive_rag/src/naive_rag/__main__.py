@@ -1,4 +1,4 @@
-"""NavReg commands: serialization, one GPU index, or one full experiment."""
+"""Naive RAG commands: serialization, one GPU index, or one full experiment."""
 import argparse
 import asyncio
 import json
@@ -18,7 +18,7 @@ def main(argv=None):
     build = commands.add_parser('build-index', help='Chunk, embed and build one GPU Faiss index')
     run = commands.add_parser('run', help='Run one experiment; one command does not sweep K or repeat seeds')
     for command in (build, run):
-        command.add_argument('--method', choices=['NavReg'], default='NavReg')
+        command.add_argument('--method', choices=['naive_rag'], default='naive_rag')
         command.add_argument('--config', type=Path, help='Runtime YAML; defaults to configs/runtime.yml')
         command.add_argument('--experiment', type=Path)
         command.add_argument('--serialized-dir', type=Path)
@@ -65,7 +65,7 @@ def main(argv=None):
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 3 if report.get('evaluation', {}).get('status') == 'pending_answer_llm' else 0
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
-        print('NavReg cannot continue: ' + str(exc), file=sys.stderr)
+        print('Naive RAG cannot continue: ' + str(exc), file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         print('Interrupted. Resume the same run with --resume.', file=sys.stderr)

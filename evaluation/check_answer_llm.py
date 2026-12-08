@@ -11,11 +11,11 @@ import tempfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/navrag/src')]
+sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/naive_rag/src')]
 import answer_llm
 import judge
 from kg_identity import statement_identity
-from navreg.config import load_config
+from naive_rag.config import load_config
 
 BASE = load_config()
 BASE['generation'].update(retries=0, retry_delay_seconds=0, request_timeout_seconds=0.1)
@@ -137,7 +137,7 @@ async def check():
                        '2': {'answers': ['United States'], 'citations': [deepcopy(KG_CITATION)]},
                        '3': prediction(''),
                        '4': prediction('United States', status='timeout')}
-        with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
+        with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
             offline = await answer_llm.evaluate_answer_llm(submissions, data, out / 'offline')
             assert offline['metric'] is None and offline['pending_questions'] == 3
             assert offline['per_question']['3'] == {'score': None, 'decision': 'pending'}
@@ -147,7 +147,7 @@ async def check():
             assert zeros['metric'] == 0 and zeros['pending_questions'] == 0
             make.assert_not_called()
         fake = FakeGenerator({'1': 'equivalent', '2': ' equivalent\n', '3': 'different'})
-        with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=factory(fake)) as make:
+        with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=factory(fake)) as make:
             scored = await answer_llm.evaluate_answer_llm(submissions, data, out / 'scored', execute=True)
             assert scored['metric'] == 0.4 and scored['pending_questions'] == 0
             assert fake.closed and fake.prepared[0]['prediction_text'] == 'The USA.'
@@ -163,7 +163,7 @@ async def check():
             assert scored['context']['judge_config']['response_format'] == 'strict_binary_label'
             cache = json.loads((out / 'scored/answer_llm_cache.json').read_text())
             assert all(set(row) == {'cache_key', 'decision'} for row in cache['decisions'])
-        with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
+        with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
             cached = await answer_llm.evaluate_answer_llm(submissions, data, out / 'scored', execute=True)
             assert cached['metric'] == 0.4
             make.assert_not_called()
@@ -184,7 +184,7 @@ async def check():
             assert (await answer_llm.evaluate_answer_llm(submissions, source_changed, out / 'scored'))['pending_questions'] == 3
         changed_sampling = deepcopy(BASE)
         changed_sampling['generation']['llama_cpp']['sampling_profiles']['non_thinking']['temperature'] = 0.6
-        with patch('navreg.config.load_config', return_value=changed_sampling):
+        with patch('naive_rag.config.load_config', return_value=changed_sampling):
             try:
                 await answer_llm.evaluate_answer_llm(submissions, data, out / 'scored')
             except ValueError as exc:
@@ -193,7 +193,7 @@ async def check():
                 raise AssertionError('Different sampling parameters must not reuse cached decisions')
         changed_config = deepcopy(BASE)
         changed_config['generation']['llama_cpp']['model_revision'] = 'different-checkpoint'
-        with patch('navreg.config.load_config', return_value=changed_config):
+        with patch('naive_rag.config.load_config', return_value=changed_config):
             try:
                 await answer_llm.evaluate_answer_llm(submissions, data, out / 'scored')
             except ValueError as exc:
@@ -203,25 +203,25 @@ async def check():
         cases = {'1': 'invalid label', '2': 'uncertain', '3': 'different', '4': TimeoutError(),
                  '5': {'decision':'equivalent','reason':'JSON is not a label.'}}
         fake = FakeGenerator(cases)
-        with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=factory(fake)):
+        with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=factory(fake)):
             pending = await answer_llm.evaluate_answer_llm({qid: prediction('some answer') for qid in cases}, data, out / 'bad', execute=True)
             assert pending['metric'] is None and pending['pending_questions'] == 4
             assert pending['per_question']['3'] == {'score':0, 'decision':'different'}
             for qid in ('1', '2', '4', '5'):
                 assert pending['per_question'][qid] == {'score':None, 'decision':'pending'}
         retry = FakeGenerator({'2': 'different'})
-        with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=factory(retry)) as make:
+        with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=factory(retry)) as make:
             cached_different = await answer_llm.evaluate_answer_llm({'2': prediction('some answer'), '3': prediction('some answer')}, data, out / 'bad', execute=True)
             assert cached_different['metric'] == 0 and cached_different['pending_questions'] == 0
             assert [payload['question_id'] for payload in retry.prepared] == ['2']
             make.assert_called_once()
-        with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=ValueError('No GPU')):
+        with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=ValueError('No GPU')):
             failed = await answer_llm.evaluate_answer_llm({'1': prediction('USA')}, data, out / 'unavailable', execute=True)
             assert failed['metric'] is None and failed['pending_questions'] == 1
             assert failed['per_question']['1'] == {'score':None, 'decision':'pending'}
             assert not list((out / 'unavailable').glob('*.jsonl'))
         partial = FakeGenerator({'1': 'equivalent', '2': RuntimeError('Judge unavailable')})
-        with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=partial):
+        with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=partial):
             resumed = await answer_llm.evaluate_answer_llm({'1': prediction('USA'), '2': prediction('USA')},
                                                           data, out / 'partial', execute=True)
             assert partial.closed and resumed['pending_questions'] == 1
@@ -245,7 +245,7 @@ async def check():
         legacy_context['evaluator_version'] = legacy_context['judge_config']['judge_version'] = 'hero-answer-evidence-v4-en'
         legacy_cache = out / 'legacy-semantic-shortcuts-cache.json'
         legacy_cache.write_text(json.dumps({'context': legacy_context, 'decisions': cache['decisions']}))
-        with patch('navreg.config.load_config', side_effect=runtime):
+        with patch('naive_rag.config.load_config', side_effect=runtime):
             try:
                 await answer_llm.evaluate_answer_llm(submissions, data, out / 'legacy', cache_path=legacy_cache)
             except ValueError as exc:
@@ -267,7 +267,7 @@ async def check():
                 raise AssertionError('Malformed binary cache must be rejected')
         changed_assets = deepcopy(data)
         changed_assets['context']['evaluator_version'] = 'fixture-v2'
-        with patch('navreg.config.load_config', side_effect=runtime):
+        with patch('naive_rag.config.load_config', side_effect=runtime):
             try:
                 await answer_llm.evaluate_answer_llm(submissions, changed_assets, out / 'scored')
             except ValueError:
@@ -311,7 +311,7 @@ async def check_grounding(out, data):
         '11': prediction('USA', answers=['United States', 'Canada']),
     }
     fake = SupportJudge({})
-    with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=fake):
+    with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=fake):
         result = await answer_llm.evaluate_answer_llm(submissions, data, out / 'grounding', execute=True)
     assert result['metric'] == 1 and result['pending_questions'] == 0
     for qid in ('1', '2', '6', '9', '10', '11'):
@@ -341,7 +341,7 @@ async def check_grounding(out, data):
     assert 'United States' not in payloads['9']['cited_evidence'][0]['content']
 
     missing_judge = SupportJudge({})
-    with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=missing_judge) as make:
+    with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=missing_judge) as make:
         unjudged = await answer_llm.evaluate_answer_llm({'1': prediction('USA', citations=[])}, data,
                                                        out / 'missing-citations-offline')
         assert unjudged['metric'] is None and unjudged['pending_questions'] == 1
@@ -353,7 +353,7 @@ async def check_grounding(out, data):
         assert len(missing_judge.prepared) == 1
         assert missing_judge.prepared[0]['prediction_text'] == ''
         assert missing_judge.prepared[0]['cited_evidence'] == []
-    with patch('navreg.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
+    with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
         for invalid in (citation('table', unit='table_row', row_index=100),
                         citation('missing', unit='statement'),
                         citation('alternative-info', unit='infobox_field', field='Country', field_occurrence=9)):
@@ -401,7 +401,7 @@ async def check_api(out, data):
 
         with patch.dict(os.environ, {'HERO_CHECK_API_KEY': 'fixture-secret'}), \
              patch('httpx.AsyncClient', side_effect=lambda **kwargs: original_client(transport=httpx.MockTransport(handle), **kwargs)), \
-             patch('navreg.config.load_config') as local, patch.object(judge, 'make_generator') as gpu:
+             patch('naive_rag.config.load_config') as local, patch.object(judge, 'make_generator') as gpu:
             empty = await answer_llm.evaluate_answer_llm({}, data, out / (protocol + '-zero'),
                 backend='api', runtime_path=config_path, execute=True)
             assert empty['metric'] == 0 and not requests
@@ -428,7 +428,7 @@ async def check_api(out, data):
             pass
         else:
             raise AssertionError('Changed API parameters must not reuse cache')
-        with patch('navreg.config.load_config', side_effect=runtime):
+        with patch('naive_rag.config.load_config', side_effect=runtime):
             try:
                 await answer_llm.evaluate_answer_llm({'1': prediction('USA')}, data, out / protocol)
             except ValueError:

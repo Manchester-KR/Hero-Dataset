@@ -11,12 +11,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/navrag/src')]
+sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/naive_rag/src')]
 import answer_llm
 import judge
 import run
 import score
-from navreg import __main__ as navreg_main
+from naive_rag import __main__ as naive_rag_main
 
 assets = {'context': {'gold_version': score.GOLD_VERSION, 'evaluator_version': score.VERSION},
           'gold': {'9': {'answer_items': [{'label': 'United States'}], 'relevant_record_ids': ['r']},
@@ -118,8 +118,8 @@ async def check():
             assert await run.main_async() == 3
         final = json.loads((directory / 'metrics/summary.json').read_text())
         assert final['status'] == 'pending_answer_llm' and final['metrics']['Answer Set EM'] == 0
-        with patch.object(navreg_main, 'load_config', return_value={'generation': {}, 'runtime_config': 'runtime.yml'}), patch.dict(sys.modules, {'navreg.runner': SimpleNamespace(run_experiment=AsyncMock(return_value=directory))}), patch.object(run, 'evaluate_run', new_callable=AsyncMock, return_value={'status': 'scored'}) as evaluate_run, redirect_stdout(io.StringIO()):
-            assert await asyncio.to_thread(navreg_main.main, ['run', '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]) == 0
+        with patch.object(naive_rag_main, 'load_config', return_value={'generation': {}, 'runtime_config': 'runtime.yml'}), patch.dict(sys.modules, {'naive_rag.runner': SimpleNamespace(run_experiment=AsyncMock(return_value=directory))}), patch.object(run, 'evaluate_run', new_callable=AsyncMock, return_value={'status': 'scored'}) as evaluate_run, redirect_stdout(io.StringIO()):
+            assert await asyncio.to_thread(naive_rag_main.main, ['run', '--method', 'naive_rag', '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]) == 0
             assert evaluate_run.call_args.kwargs['answer_llm_backend'] == 'api'
             assert evaluate_run.call_args.kwargs['answer_llm_runtime'] == api_config
             assert evaluate_run.call_args.kwargs['answer_llm'] is True
@@ -127,7 +127,7 @@ async def check():
 
 
 async def check_generation_trace():
-    from navreg import runner
+    from naive_rag import runner
 
     class Clock:
         now = 0.0
@@ -190,7 +190,7 @@ async def check_generation_trace():
                                        journal, None, None, None, generator, 'fixture')
         traces = [json.loads(line) for line in (directory / 'trace.jsonl').read_text().splitlines()]
         assert [row['status'] for row in traces] == ['completed', 'failed']
-        assert all(row['trace_version'] == 'navreg-trace-v2' and 'timing' not in row for row in traces)
+        assert all(row['trace_version'] == 'naive-rag-trace-v2' and 'timing' not in row for row in traces)
         assert [attempt['generation_seconds'] for attempt in traces[0]['llm_attempts']] == [7, 1.5]
         assert traces[0]['llm_attempts'][0]['input_tokens'] == 10
         assert traces[0]['llm_attempts'][0]['output_tokens'] == 3

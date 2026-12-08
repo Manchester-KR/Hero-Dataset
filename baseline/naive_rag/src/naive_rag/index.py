@@ -65,7 +65,7 @@ def build_index(config, output_dir=None, serialized_dir=None):
         if not count:
             raise ValueError('no indexable chunks')
         faiss.write_index(faiss.index_gpu_to_cpu(gpu), str(stage / 'index.faiss'))
-        manifest = {'bundle_version': 'navreg-index-v1', 'settings': index_settings(config),
+        manifest = {'bundle_version': 'naive-rag-index-v1', 'settings': index_settings(config),
                     'vector_count': count, 'parent_count': parent_count,
                     'serialized_dir': str(source.resolve()), 'data_root': str(require_path(config, 'data_root'))}
         write_json(stage / 'manifest.json', manifest)

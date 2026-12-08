@@ -7,14 +7,14 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / 'src'))
-from navreg.chunking import chunk_documents
-from navreg.config import load_config
-from navreg.context import SerializedRecords, build_context, parse_answer
-from navreg.generation import build_messages
-from navreg.index import Index as StoredIndex, build_index
-from navreg.prepare import SERIALIZATION_VERSION, iter_sources, serialize_repository, validate_document
-from navreg.retrieval import retrieve
-from navreg.serialization.kg import serialize_kg
+from naive_rag.chunking import chunk_documents
+from naive_rag.config import load_config
+from naive_rag.context import SerializedRecords, build_context, parse_answer
+from naive_rag.generation import build_messages
+from naive_rag.index import Index as StoredIndex, build_index
+from naive_rag.prepare import SERIALIZATION_VERSION, iter_sources, serialize_repository, validate_document
+from naive_rag.retrieval import retrieve
+from naive_rag.serialization.kg import serialize_kg
 
 
 def reject(call, message):
@@ -112,19 +112,19 @@ with tempfile.TemporaryDirectory(prefix='hero-atomic-baseline-check-') as direct
     assert len(build_messages('Question?', context)) == 8
     old = directory / 'old'
     old.mkdir()
-    (old / 'summary.json').write_text('{"serialization_version":"navreg-fixed-serialization-v2"}')
+    (old / 'summary.json').write_text('{"serialization_version":"naive-rag-fixed-serialization-v2"}')
     reject(lambda: build_index({'serialization': {'version': SERIALIZATION_VERSION}}, directory / 'index', old),
            'incompatible version')
     (old / 'manifest.json').write_text(json.dumps({'settings': {
-        'serialization_version': 'navreg-fixed-serialization-v2'}}))
+        'serialization_version': 'naive-rag-fixed-serialization-v2'}}))
     reject(lambda: StoredIndex(old, load_config()), 'index settings differ')
-    old_record = {**document, 'serialization_version': 'navreg-fixed-serialization-v2'}
+    old_record = {**document, 'serialization_version': 'naive-rag-fixed-serialization-v2'}
     (old / 'records.jsonl').write_text(json.dumps(old_record) + '\n')
     reject(lambda: SerializedRecords(old / 'records.jsonl'), 'incompatible version')
     (corpus / 'kg.jsonl').write_text(json.dumps({**statement, 'targets': [statement]}) + '\n')
     reject(lambda: list(iter_sources(data)), 'legacy targets')
     (directory / 'method.yml').write_text((HERE / 'configs/method.yml').read_text().replace(
-        SERIALIZATION_VERSION, 'navreg-fixed-serialization-v2'))
+        SERIALIZATION_VERSION, 'naive-rag-fixed-serialization-v2'))
     (directory / 'experiment.yml').write_text('method_config: method.yml\n')
     reject(lambda: load_config(experiment=directory / 'experiment.yml'), 'atomic-KG serialization version')
 

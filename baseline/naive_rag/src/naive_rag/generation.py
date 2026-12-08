@@ -46,11 +46,11 @@ def build_messages(
     asset = json.loads(Path(files["examples_file"]).read_text(encoding="utf-8"))
     if (
         not isinstance(asset, dict)
-        or asset.get("version") != "navreg-few-shot-v1"
+        or asset.get("version") != "naive-rag-few-shot-v1"
         or not isinstance(asset.get("examples"), list)
         or len(asset["examples"]) != 3
     ):
-        raise ValueError("Expected navreg-few-shot-v1 with exactly three examples")
+        raise ValueError("Expected naive-rag-few-shot-v1 with exactly three examples")
 
     messages = [{"role": "system", "content": system}]
     example_ids: set[str] = set()

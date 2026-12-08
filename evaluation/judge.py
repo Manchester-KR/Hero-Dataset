@@ -4,8 +4,8 @@ import json
 import fcntl
 from pathlib import Path
 
-from navreg.config import write_json
-from navreg.generation import OpenAIGenerator, GenerationError, make_generator
+from naive_rag.config import write_json
+from naive_rag.generation import OpenAIGenerator, GenerationError, make_generator
 from score import canonical
 
 

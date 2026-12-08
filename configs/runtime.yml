@@ -20,7 +20,7 @@ generation:
     non_thinking: 2048
     thinking: 30720  # 28672 reasoning + 2048 final-answer tokens
   llama_cpp:
-    worker: ../outputs/llama-cpp/b13006/runtime-cu126-sm86/hero-navreg-worker
+    worker: ../outputs/llama-cpp/b13006/runtime-cu126-sm86/hero-naive-rag-worker
     backend_dir: ../outputs/llama-cpp/b13006/runtime-cu126-sm86/lib
     cuda_library_path: ../outputs/llama-cpp/b13006/toolchain-cu126/targets/x86_64-linux/lib
     toolchain_library_path: ../outputs/llama-cpp/b13006/toolchain-cu126/lib

@@ -12,7 +12,7 @@ from .serialization.kg import serialize_kg, validate_atomic_record
 from .serialization.table import serialize_table
 from .serialization.infobox import serialize_infobox
 
-SERIALIZATION_VERSION = 'navreg-fixed-serialization-v3'
+SERIALIZATION_VERSION = 'naive-rag-fixed-serialization-v3'
 CORPUS_FILES = (
     ('kb', 'data_repository/kg.jsonl', 'record_uid'),
     ('table', 'data_repository/tables.jsonl', 'evidence_id'),

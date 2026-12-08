@@ -14,7 +14,7 @@ JUDGE_VERSION = 'hero-answer-evidence-v5-en'
 
 def cited_evidence(citations, records, labels=None):
     """Render only cited units, retaining the context needed to interpret them."""
-    from navreg.prepare import RENDERERS, build_labels
+    from naive_rag.prepare import RENDERERS, build_labels
 
     if not citations:
         return []
@@ -85,7 +85,7 @@ async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None
     output_dir.mkdir(parents=True, exist_ok=True)
     cache_path = Path(cache_path) if cache_path else output_dir / 'answer_llm_cache.json'
     if backend == 'local':
-        from navreg.config import load_config
+        from naive_rag.config import load_config
         config = load_config(runtime_path)
         config['generation']['backend'] = 'llama_cpp'
         config['generation']['request_timeout_seconds'] = ANSWER_LLM_REQUEST_TIMEOUT_SECONDS
@@ -135,7 +135,7 @@ async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None
             text = canonical(labels) if labels else ''
         citations = row.get('citations', [])
         if citations and source_labels is None:
-            from navreg.prepare import build_labels
+            from naive_rag.prepare import build_labels
             source_labels = build_labels(lambda: (({'source': source}, parent)
                                                    for source, parent in assets['records'].values()))
         pair = {'question_id': qid, 'question': assets['samples'][qid]['question'],

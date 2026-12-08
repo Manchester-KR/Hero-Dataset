@@ -6,10 +6,10 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/navrag/src')]
+sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/naive_rag/src')]
 from score import load_assets
 from kg_identity import statement_identity
-from navreg.prepare import iter_sources
+from naive_rag.prepare import iter_sources
 
 
 def kg_record(object_id):

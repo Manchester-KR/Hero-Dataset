@@ -31,18 +31,18 @@ test_*.py
 /Data/*.jsonl.gz
 /Data/*.tar.gz
 
-# Existing NavReg environment/setup archives moved with the method directory.
-/baseline/navrag/README.txt
-/baseline/navrag/PROJECT_PLAN.txt
-/baseline/navrag/SETUP_REPORT.txt
-/baseline/navrag/verification.json
-/baseline/navrag/CHECKSUMS.sha256
-/baseline/navrag/conda-linux-64.lock.txt
-/baseline/navrag/requirements-pip.lock.txt
-/baseline/navrag/setup_logs/
+# Existing Naive RAG environment/setup archives moved with the method directory.
+/baseline/naive_rag/README.txt
+/baseline/naive_rag/PROJECT_PLAN.txt
+/baseline/naive_rag/SETUP_REPORT.txt
+/baseline/naive_rag/verification.json
+/baseline/naive_rag/CHECKSUMS.sha256
+/baseline/naive_rag/conda-linux-64.lock.txt
+/baseline/naive_rag/requirements-pip.lock.txt
+/baseline/naive_rag/setup_logs/
 
 # Local implementation handbook; excluded from GitHub and release exports.
-/baseline/navrag/IMPLEMENTATION_GUIDE_LOCAL.txt
+/baseline/naive_rag/IMPLEMENTATION_GUIDE_LOCAL.txt
 
 # Private server submission and resource-sharing scripts.
 /Hero Command/

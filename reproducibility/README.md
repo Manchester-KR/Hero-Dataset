@@ -22,13 +22,13 @@ The `nvidia-smi` banner describes the driver. PyTorch, Faiss, and the native wor
 
 The [Conda lock](hero-runtime-conda-linux-64.lock) captures the installed Linux x86-64 package builds and archive hashes. The [pip lock](hero-runtime-pip-linux-64.txt) captures the PyTorch CUDA wheels and the full set of installed pip package versions. Key versions include NumPy 2.3.5, Transformers 5.20.2, Hugging Face Hub 2.4.0, Tokenizers 0.23.3, SentencePiece 0.2.3, PyYAML 6.0.3, HTTPX 0.28.1, and tqdm 4.70.1. BM25 + FiD also uses [rank-bm25 0.2.2 and RapidFuzz 3.14.3](../baseline/BM25/requirements.txt) in a separate project-local target.
 
-Run from the repository root. Use the explicit locks on a compatible Linux x86-64 host. The lock includes the recorded x86-64-v4 package selection. For a different CPU or platform, resolve compatible builds from the [environment specification](../baseline/navrag/environment.yml) and record the resulting environment separately.
+Run from the repository root. Use the explicit locks on a compatible Linux x86-64 host. The lock includes the recorded x86-64-v4 package selection. For a different CPU or platform, resolve compatible builds from the [environment specification](../baseline/naive_rag/environment.yml) and record the resulting environment separately.
 
 ```bash
 conda create -n Hero --file reproducibility/hero-runtime-conda-linux-64.lock
 conda activate Hero
 python -m pip install --no-deps -r reproducibility/hero-runtime-pip-linux-64.txt
-python -m pip install --no-deps --no-build-isolation -e baseline/navrag
+python -m pip install --no-deps --no-build-isolation -e baseline/naive_rag
 python -m pip check
 python -m pip install --no-deps --target outputs/bm25/deps -r baseline/BM25/requirements.txt
 export PYTHONPATH="$PWD/outputs/bm25/deps${PYTHONPATH:+:$PYTHONPATH}"
@@ -58,7 +58,7 @@ hf download google-t5/t5-base config.json spiece.model tokenizer.json \
 
 ## Naive RAG native runtime on the RTX A6000
 
-The reference runtime uses the shared `libllama` and `libggml` libraries from the [llama.cpp b13006 Linux x64 CUDA 12 release](https://github.com/ggml-org/llama.cpp/releases/tag/b13006). It loads a separately compiled `libggml-cuda.so` from the same source revision. The GPU backend links to the CUDA 12.6 runtime libraries in the [native toolchain lock](navreg-cuda126-toolchain-conda-linux-64.lock) and the host NVIDIA driver. Restore the toolchain, verify the source and release archive, and build the GPU backend and the repository's worker.
+The reference runtime uses the shared `libllama` and `libggml` libraries from the [llama.cpp b13006 Linux x64 CUDA 12 release](https://github.com/ggml-org/llama.cpp/releases/tag/b13006). It loads a separately compiled `libggml-cuda.so` from the same source revision. The GPU backend links to the CUDA 12.6 runtime libraries in the [native toolchain lock](naive-rag-cuda126-toolchain-conda-linux-64.lock) and the host NVIDIA driver. Restore the toolchain, verify the source and release archive, and build the GPU backend and the repository's worker.
 
 ```bash
 llama_root="$PWD/outputs/llama-cpp/b13006"
@@ -66,7 +66,7 @@ toolchain="$llama_root/toolchain-cu126"
 runtime="$llama_root/runtime-cu126-sm86"
 build="$llama_root/build-cu126-sm86"
 mkdir -p "$runtime/lib"
-conda create --prefix "$toolchain" --file reproducibility/navreg-cuda126-toolchain-conda-linux-64.lock
+conda create --prefix "$toolchain" --file reproducibility/naive-rag-cuda126-toolchain-conda-linux-64.lock
 
 git clone --depth 1 --branch b13006 https://github.com/ggml-org/llama.cpp.git "$llama_root/source"
 test "$(git -C "$llama_root/source" rev-parse HEAD)" = 0379ee269bce6accf30c7f09a2eb81d1ecf21ddf
@@ -92,28 +92,28 @@ cp "$build/bin/libggml-cuda.so" "$runtime/lib/libggml-cuda.so"
 
 /usr/bin/g++-13 -O2 -std=c++17 \
   -I"$llama_root/source/include" -I"$llama_root/source/ggml/include" \
-  baseline/navrag/native/llama_q8_worker.cpp \
+  baseline/naive_rag/native/llama_q8_worker.cpp \
   -L"$runtime/lib" -Wl,-rpath,"$runtime/lib" -l:libllama.so.1 -l:libggml.so.1 \
-  -o "$runtime/hero-navreg-worker"
+  -o "$runtime/hero-naive-rag-worker"
 ```
 
 ## K=100 reference settings
 
 Naive RAG generation used repository commit `63d642c644226ae5a96e451f35018c6f07d8d2bb`. BM25 + FiD uses the baseline published in `475b516d95665e0e6d22c2861fd6bf4429bfb3e9`. The original archived summaries were scored with the evaluation code in `475b516d95665e0e6d22c2861fd6bf4429bfb3e9` using the historical scorer `hero-quality-scorer-v12` and the local `hero-answer-evidence-v5-en` judge. The current protocol uses `hero-quality-scorer-v13`: Precision and Recall use each question's complete returned source set before macro-averaging, and the rank metrics are Hit@50 and MRR@50. Recompute quality summaries from the saved predictions into fresh metric and cache paths with the current evaluator; do not report the archived summaries as current-protocol results.
 
-- **Naive RAG.** BGE Large with 512-token inputs, 10% overlap, normalized float32 embeddings, and exact FAISS inner-product retrieval. Restore and deduplicate full parent records from the first 100 chunks. Use a 262,144-token context, a 231,424-token input budget, the non-thinking 2,048-token output budget, Q8_0 K/V, and the 10,240-token llama.cpp micro-batch. The run seed is `20261201`. Sampling settings are pinned in [the method configuration](../baseline/navrag/configs/method.yml).
+- **Naive RAG.** BGE Large with 512-token inputs, 10% overlap, normalized float32 embeddings, and exact FAISS inner-product retrieval. Restore and deduplicate full parent records from the first 100 chunks. Use a 262,144-token context, a 231,424-token input budget, the non-thinking 2,048-token output budget, Q8_0 K/V, and the 10,240-token llama.cpp micro-batch. The run seed is `20261201`. Sampling settings are pinned in [the method configuration](../baseline/naive_rag/configs/method.yml).
 - **BM25 + FiD.** BM25Okapi over evidence units. Select the highest-scoring 100 and deduplicate in rank order. Use every remaining input with a 200-token per-evidence cap, encoder batches of 16, and greedy generation with `max_length=50`. The archived profiling run used seed `20261201`. Its timing included input formatting and tokenization. The current reader records model computation plus output detokenization under the shared local timing protocol.
 
 ```bash
 export CUDA_VISIBLE_DEVICES=0
-bash scripts/prepare_data.sh --output-dir outputs/serialized/navreg-fixed-serialization-v3
+bash scripts/prepare_data.sh --output-dir outputs/serialized/naive-rag-fixed-serialization-v3
 bash scripts/build_index.sh \
-  --serialized-dir outputs/serialized/navreg-fixed-serialization-v3 \
+  --serialized-dir outputs/serialized/naive-rag-fixed-serialization-v3 \
   --output-dir outputs/indexes/bge_large_atomic_kg_v1_0
-bash scripts/run_experiment.sh --experiment configs/experiments/navreg_bge_large_k100.yml \
+bash scripts/run_experiment.sh --experiment configs/experiments/naive_rag_bge_large_k100.yml \
   --index-dir outputs/indexes/bge_large_atomic_kg_v1_0 --seed 20261201 \
-  --run-dir outputs/reproduction/navreg-k100 --skip-judge
-bash scripts/evaluate.sh --run-dir outputs/reproduction/navreg-k100 \
+  --run-dir outputs/reproduction/naive-rag-k100 --skip-judge
+bash scripts/evaluate.sh --run-dir outputs/reproduction/naive-rag-k100 \
   --answer-llm --answer-llm-config configs/runtime.yml
 
 python baseline/BM25/run.py --k 100 --max-input-tokens 200 --encoder-batch-size 16 \
@@ -123,4 +123,4 @@ bash scripts/evaluate.sh --predictions outputs/reproduction/bm25-fid-k100/predic
   --answer-llm --answer-llm-config configs/runtime.yml
 ```
 
-Token counts use each model's tokenizer. Efficiency includes completed model generations even when later answer parsing or citation validation fails; the reference Navreg and BM25 + FiD runs each use 500 questions. Generation-time comparisons exclude retrieval and judging. Hardware and concurrent GPU load can affect timing.
+Token counts use each model's tokenizer. Efficiency includes completed model generations even when later answer parsing or citation validation fails; the reference Naive RAG and BM25 + FiD runs each use 500 questions. Generation-time comparisons exclude retrieval and judging. Hardware and concurrent GPU load can affect timing.

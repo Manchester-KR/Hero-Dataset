@@ -1,4 +1,4 @@
-"""Run the local Q8_0 llama.cpp worker with NavReg's Qwen tokenizer and sampling."""
+"""Run the local Q8_0 llama.cpp worker with Naive RAG's Qwen tokenizer and sampling."""
 
 import asyncio
 from array import array

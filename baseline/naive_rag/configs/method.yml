@@ -1,10 +1,10 @@
 # Shared method protocol; hardware budgets still require actual GPU trials.
-name: NavReg
+name: Naive RAG
 method: Naive RAG
 status: first_implementation
 
 serialization:
-  version: navreg-fixed-serialization-v3
+  version: naive-rag-fixed-serialization-v3
   kg: subject_relation_value_qualifiers_rank
   table: markdown_with_page_section_headers_and_original_row_coordinates
   infobox: page_section_and_field_value_pairs
@@ -159,7 +159,7 @@ generation:
     documentation_url: https://developers.openai.com/api/docs/models/gpt-6-luna
 
 telemetry:
-  trace_protocol: navreg-trace-v2
+  trace_protocol: naive-rag-trace-v2
   metrics: [llm_tokens_per_question, llm_calls_per_question, llm_generation_time_per_question]
   aggregation: mean_over_generation_completed_questions
   record_all_attempts: true
