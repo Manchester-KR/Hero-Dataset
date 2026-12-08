@@ -197,6 +197,9 @@ async def check_generation_trace():
         assert traces[1]['llm_attempts'][0]['status'] == 'completed'
         result = run.summarize(traces, ['1', '2'])
         assert result['successful_questions'] == 1 and result['failed_questions'] == 1
+        assert result['generation_completed_questions'] == 2
+        assert result['known_subtotals']['calls'] == 2
+        assert result['complete_question_coverage']['seconds'] == 2
         assert result['metrics']['LLM Calls per Question'] == 1
         assert result['metrics']['LLM Generation Time per Question'] == 1.5
         assert result['metrics']['LLM Tokens per Question'] == {'input_tokens': 20, 'output_tokens': 5, 'total_tokens': 25}
@@ -213,7 +216,7 @@ async def check_generation_trace():
         await runner.run_questions(config, [('1', 'question'), ('2', 'question')], directory,
                                    restored, None, None, None, generator, 'fixture')
         assert generator.calls == calls
-        print('PASS: generation timing excludes retrieval/preparation/logging/retry waits; failed raw calls remain logged and final-failed questions are excluded; resume skips committed questions.')
+        print('PASS: generation timing excludes retrieval/preparation/logging/retry waits; completed generations survive final parsing failure; failed attempts are excluded; resume skips committed questions.')
 
 
 asyncio.run(check())

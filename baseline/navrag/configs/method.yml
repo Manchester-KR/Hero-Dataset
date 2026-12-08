@@ -161,7 +161,7 @@ generation:
 telemetry:
   trace_protocol: navreg-trace-v2
   metrics: [llm_tokens_per_question, llm_calls_per_question, llm_generation_time_per_question]
-  aggregation: mean_over_successful_questions
+  aggregation: mean_over_generation_completed_questions
   record_all_attempts: true
   unknown_usage: null
   input_tokens_scope: complete_actual_prompt_including_cached_input

@@ -176,14 +176,20 @@ traces = [
     {'question_id': '2', 'status': 'completed', 'attempts_complete': True,
      'llm_attempts': [attempt('completed', 2, 3, 4.0, start_perf_s=10.0, end_perf_s=999)]},
     {'question_id': '3', 'status': 'failed', 'attempts_complete': True,
-     'llm_attempts': [attempt('completed', 9000, 9000, 9000.0)]},
+     'error': 'answer parsing failed', 'llm_attempts': [attempt('completed', 10, 5, 6.0)]},
+    {'question_id': '4', 'status': 'failed', 'attempts_complete': True,
+     'llm_attempts': [attempt('failed', 9000, 9000, 9000.0)]},
 ]
 original = deepcopy(traces)
-efficiency = summarize(traces, ['1', '2', '3'])
-assert efficiency['metrics']['LLM Tokens per Question'] == {'input_tokens': 10.0, 'output_tokens': 7.5, 'total_tokens': 17.5}
-assert efficiency['metrics']['LLM Calls per Question'] == 1.5
-assert efficiency['metrics']['LLM Generation Time per Question'] == 4.5
-assert efficiency['successful_questions'] == 2
+efficiency = summarize(traces, ['1', '2', '3', '4'])
+assert efficiency['metrics']['LLM Tokens per Question'] == {'input_tokens': 10.0, 'output_tokens': 20 / 3, 'total_tokens': 50 / 3}
+assert efficiency['metrics']['LLM Calls per Question'] == 4 / 3
+assert efficiency['metrics']['LLM Generation Time per Question'] == 5
+assert efficiency['successful_questions'] == efficiency['failed_questions'] == 2
+assert efficiency['generation_completed_questions'] == 3
+assert all(count == 3 for count in efficiency['complete_question_coverage'].values())
+assert efficiency['efficiency_version'] == 'hero-successful-generation-efficiency-v4'
+assert efficiency['reporting_scope'] == 'completed_generation_attempts_over_generation_completed_questions'
 assert 'End-to-end Latency' not in efficiency['metrics']
 assert traces == original
 large_run = [{'question_id': str(i), 'status': 'completed', 'attempts_complete': True,
@@ -191,47 +197,69 @@ large_run = [{'question_id': str(i), 'status': 'completed', 'attempts_complete':
              {'question_id': str(i), 'status': 'failed'} for i in range(500)]
 large_summary = summarize(large_run, [str(i) for i in range(500)])
 assert large_summary['total_questions'] == 500 and large_summary['successful_questions'] == 400
+assert large_summary['generation_completed_questions'] == 400
 assert large_summary['metrics']['LLM Tokens per Question']['total_tokens'] == 20
 assert large_summary['metrics']['LLM Calls per Question'] == 1
 assert large_summary['metrics']['LLM Generation Time per Question'] == 2
 
 # Unknown failed consumption never affects successful-generation averages.
 failed_unknown = deepcopy(traces)
-failed_unknown[2]['llm_attempts'] = [attempt('timeout', None, None)]
-assert summarize(failed_unknown, ['1', '2', '3'])['metrics'] == efficiency['metrics']
+failed_unknown[3]['llm_attempts'] = [attempt('timeout', None, None)]
+assert summarize(failed_unknown, ['1', '2', '3', '4'])['metrics'] == efficiency['metrics']
 assert failed_unknown[0] == original[0]
 
 # Successful consumption is never replaced by zero when unobserved.
 unknown_success = deepcopy(traces)
 unknown_success[1]['llm_attempts'][0].update(input_tokens=None, output_tokens=None)
-unknown = summarize(unknown_success, ['1', '2', '3'])
+unknown = summarize(unknown_success, ['1', '2', '3', '4'])
 assert unknown['metrics']['LLM Tokens per Question'] == {'input_tokens': None, 'output_tokens': None, 'total_tokens': None}
-assert unknown['metrics']['LLM Calls per Question'] == 1.5
-assert unknown['metrics']['LLM Generation Time per Question'] == 4.5
+assert unknown['metrics']['LLM Calls per Question'] == 4 / 3
+assert unknown['metrics']['LLM Generation Time per Question'] == 5
 partial = deepcopy(unknown_success)
 partial[1]['llm_attempts'][0]['total_tokens'] = 5
-assert summarize(partial, ['1', '2', '3'])['metrics']['LLM Tokens per Question']['total_tokens'] == 17.5
+assert summarize(partial, ['1', '2', '3', '4'])['metrics']['LLM Tokens per Question']['total_tokens'] == 50 / 3
+
+unknown_postprocessing_failure = deepcopy(traces)
+unknown_postprocessing_failure[2]['llm_attempts'][0].update(input_tokens=None, output_tokens=None, generation_seconds=None)
+unknown = summarize(unknown_postprocessing_failure, ['1', '2', '3', '4'])
+assert all(value is None for value in unknown['metrics']['LLM Tokens per Question'].values())
+assert unknown['metrics']['LLM Generation Time per Question'] is None
+assert unknown['generation_completed_questions'] == 3 and unknown['metrics']['LLM Calls per Question'] == 4 / 3
 
 unknown_duration = deepcopy(traces)
 unknown_duration[1]['llm_attempts'][0]['generation_seconds'] = None
-assert summarize(unknown_duration, ['1', '2', '3'])['metrics']['LLM Generation Time per Question'] is None
+assert summarize(unknown_duration, ['1', '2', '3', '4'])['metrics']['LLM Generation Time per Question'] is None
 legacy_duration = deepcopy(traces)
 legacy_duration[1]['llm_attempts'][0].pop('generation_seconds')
 legacy_duration[1]['timing'] = {'active_seconds': 12345.0}
-assert summarize(legacy_duration, ['1', '2', '3'])['metrics']['LLM Generation Time per Question'] is None
+assert summarize(legacy_duration, ['1', '2', '3', '4'])['metrics']['LLM Generation Time per Question'] is None
 assert legacy_duration[1]['timing'] == {'active_seconds': 12345.0}
 incomplete_attempts = deepcopy(traces)
 incomplete_attempts[1]['attempts_complete'] = False
-unknown = summarize(incomplete_attempts, ['1', '2', '3'])
+unknown = summarize(incomplete_attempts, ['1', '2', '3', '4'])
 assert all(value is None for value in unknown['metrics']['LLM Tokens per Question'].values())
 assert unknown['metrics']['LLM Calls per Question'] is unknown['metrics']['LLM Generation Time per Question'] is None
-zero_success = summarize(traces[2:], ['3'])
-assert zero_success['successful_questions'] == 0
-assert all(value is None for value in zero_success['metrics']['LLM Tokens per Question'].values())
-assert zero_success['metrics']['LLM Calls per Question'] is zero_success['metrics']['LLM Generation Time per Question'] is None
+postprocessing_failure = summarize([traces[2]], ['3'])
+assert postprocessing_failure['successful_questions'] == 0 and postprocessing_failure['generation_completed_questions'] == 1
+assert postprocessing_failure['metrics']['LLM Tokens per Question'] == {'input_tokens': 10, 'output_tokens': 5, 'total_tokens': 15}
+assert postprocessing_failure['metrics']['LLM Calls per Question'] == 1
+assert postprocessing_failure['metrics']['LLM Generation Time per Question'] == 6
+
+zero_generation = summarize([traces[3]], ['4'])
+assert zero_generation['generation_completed_questions'] == 0
+assert all(value is None for value in zero_generation['metrics']['LLM Tokens per Question'].values())
+assert zero_generation['metrics']['LLM Calls per Question'] is zero_generation['metrics']['LLM Generation Time per Question'] is None
+
+without_attempts = {'question_id': '5', 'status': 'completed', 'attempts_complete': True, 'llm_attempts': []}
+empty = summarize([without_attempts], ['5'])
+assert empty['successful_questions'] == 1 and empty['generation_completed_questions'] == 0
+assert empty['metrics'] == zero_generation['metrics']
+mixed = summarize([traces[1], without_attempts], ['2', '5'])
+assert mixed['successful_questions'] == 2 and mixed['generation_completed_questions'] == 1
+assert mixed['metrics']['LLM Calls per Question'] == 1 and mixed['metrics']['LLM Generation Time per Question'] == 4
 
 for incomplete in (traces[:2], [{key: value for key, value in traces[0].items() if key != 'status'}, *traces[1:]]):
-    unknown = summarize(incomplete, ['1', '2', '3'])
+    unknown = summarize(incomplete, ['1', '2', '3', '4'])
     assert all(value is None for value in unknown['metrics']['LLM Tokens per Question'].values())
     assert unknown['metrics']['LLM Calls per Question'] is unknown['metrics']['LLM Generation Time per Question'] is None
 

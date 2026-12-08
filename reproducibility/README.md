@@ -123,4 +123,4 @@ bash scripts/evaluate.sh --predictions outputs/reproduction/bm25-fid-k100/predic
   --answer-llm --answer-llm-config configs/runtime.yml
 ```
 
-Token counts use each model's tokenizer. Generation-time comparisons use successful questions and exclude retrieval and judging. Hardware and concurrent GPU load can affect timing.
+Token counts use each model's tokenizer. Efficiency includes completed model generations even when later answer parsing or citation validation fails; the reference Navreg and BM25 + FiD runs each use 500 questions. Generation-time comparisons exclude retrieval and judging. Hardware and concurrent GPU load can affect timing.

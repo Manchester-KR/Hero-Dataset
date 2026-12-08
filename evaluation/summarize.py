@@ -1,4 +1,4 @@
-"""Average successful generation consumption over final successful questions."""
+"""Average completed generation consumption over questions with completed attempts."""
 import argparse
 import json
 import math
@@ -10,7 +10,7 @@ def summarize(traces, expected_ids):
     expected_ids = list(expected_ids)
     sums = {'input_tokens': 0, 'output_tokens': 0, 'total_tokens': 0, 'calls': 0, 'seconds': 0.0}
     coverage = dict.fromkeys(sums, 0)
-    successful = failed = missing = unknown = 0
+    successful = failed = generation_completed = missing = unknown = 0
 
     def token_count(value):
         return type(value) is int and value >= 0
@@ -22,15 +22,18 @@ def summarize(traces, expected_ids):
             continue
         if row.get('status') in ('failed', 'timeout', 'refused'):
             failed += 1
-            continue
-        if row.get('status') != 'completed':
+        elif row.get('status') == 'completed':
+            successful += 1
+        else:
             unknown += 1
             continue
-        successful += 1
         attempts = row.get('llm_attempts')
         complete = (row.get('attempts_complete') is True and isinstance(attempts, list)
                     and all(isinstance(attempt, dict) for attempt in attempts))
         attempts = [attempt for attempt in attempts if isinstance(attempt, dict) and attempt.get('status') == 'completed'] if isinstance(attempts, list) else []
+        if not attempts:
+            continue
+        generation_completed += 1
         calls = [attempt.get('candidate_count', 1) for attempt in attempts]
         known_calls = [value for value in calls if token_count(value) and value > 0]
         sums['calls'] += sum(known_calls)
@@ -56,12 +59,13 @@ def summarize(traces, expected_ids):
             coverage['seconds'] += 1
 
     def mean(key):
-        return sums[key] / successful if successful and not missing and not unknown and coverage[key] == successful else None
+        return sums[key] / generation_completed if generation_completed and not missing and not unknown and coverage[key] == generation_completed else None
 
-    return {'efficiency_version': 'hero-successful-generation-efficiency-v3',
-            'reporting_scope': 'successful_questions_and_completed_generation_attempts',
+    return {'efficiency_version': 'hero-successful-generation-efficiency-v4',
+            'reporting_scope': 'completed_generation_attempts_over_generation_completed_questions',
             'questions': len(expected_ids), 'total_questions': len(expected_ids), 'trace_questions': len(rows),
             'successful_questions': successful, 'failed_questions': failed,
+            'generation_completed_questions': generation_completed,
             'missing_trace_questions': missing, 'unknown_status_questions': unknown,
             'metrics': {'LLM Tokens per Question': {key: mean(key) for key in ('input_tokens', 'output_tokens', 'total_tokens')},
                         'LLM Calls per Question': mean('calls'), 'LLM Generation Time per Question': mean('seconds')},
