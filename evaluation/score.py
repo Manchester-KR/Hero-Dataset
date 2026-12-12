@@ -18,7 +18,7 @@ DATASET_VERSION = '1.1.0'
 DATA_FORMAT_VERSION = '1.1.0'
 LEGACY_VERSION = '1.0.0'
 GOLD_VERSION = 'human-curated-final500-2026-11-25-atomic-kg-v1.0.0'
-VERSION = 'hero-quality-scorer-v14'
+VERSION = 'hero-quality-scorer-v15'
 DEFAULT_K = 50
 
 
@@ -130,8 +130,8 @@ def load_assets(data_dir=DEFAULT_DATA):
            or not sample['question_id'] for sample in qa_rows):
         raise ValueError('QA requires nonempty string question IDs')
     samples = {sample['question_id']: sample for sample in qa_rows}
-    if len(samples) != len(qa_rows) or len(samples) != 500:
-        raise ValueError('expected 500 unique QA questions')
+    if not samples or len(samples) != len(qa_rows):
+        raise ValueError('expected a nonempty QA file with unique question IDs')
     has_split = any('source_split' in sample for sample in qa_rows)
     if has_split:
         for qid, sample in samples.items():
@@ -281,6 +281,8 @@ def validate_submissions(rows, assets):
         except (ValueError, TypeError, KeyError) as exc:
             errors.append({'line': line, 'question_id': row.get('question_id') if isinstance(row, dict) else None,
                            'error': str(exc)})
+    if not submissions and not errors:
+        errors.append({'error': 'prediction file must contain at least one question'})
     return submissions, errors
 
 
@@ -294,12 +296,14 @@ def answer_scores(qid, answers, assets):
 
 def evaluate(submissions, assets, k=DEFAULT_K):
     names = metric_names(k)
+    if not submissions:
+        raise ValueError('prediction file must contain at least one question')
     results = []
-    for qid, gold in assets['gold'].items():
-        row = submissions.get(qid)
-        status = row.get('status', 'completed') if row is not None else 'missing'
+    for qid, row in submissions.items():
+        gold = assets['gold'][qid]
+        status = row.get('status', 'completed')
         result = {'question_id': qid, 'status': status, **{metric: 0 for metric in names}}
-        ranking = row.get('retrieved_record_ids', []) if row is not None else []
+        ranking = row.get('retrieved_record_ids', [])
         positives = set(gold['relevant_record_ids'])
         retrieved = set(ranking)
         hits = len(retrieved & positives)
@@ -322,13 +326,13 @@ def evaluate(submissions, assets, k=DEFAULT_K):
     summary = {'status': 'scored', 'questions': len(results),
                'answer_llm_status': 'not_evaluated' if any(row['Answer LLM'] is None for row in results) else 'scored',
                'received_questions': len(submissions),
-               'missing_questions': sum(row['status'] == 'missing' for row in results),
+               'reference_questions': len(assets['gold']),
                'unsuccessful_questions': sum(row['status'] in {'failed', 'timeout', 'refused'} for row in results),
                'unit': 'percent', 'metrics': metrics,
                'rank_cutoff': k, 'supported_metrics': list(names), 'unavailable_metrics': UNAVAILABLE_METRICS,
                'dataset_version': assets['context'].get('dataset_version', LEGACY_VERSION),
                'gold_version': assets['context']['gold_version'], 'evaluator_version': VERSION,
-               'scope': 'Fixed confirmed gold; unregistered valid evidence requires versioned review.',
+               'scope': 'submitted_question_ids',
                'efficiency': 'Not computed here; use summarize.py with baseline generation traces.'}
     return summary, results
 

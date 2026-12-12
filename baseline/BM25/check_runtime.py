@@ -106,7 +106,7 @@ def check_runs():
             baseline.main()
         manifest = json.loads((args.run_dir / 'run_manifest.json').read_text())
         efficiency = json.loads((args.run_dir / 'efficiency.json').read_text())
-        assert manifest['question_order'] == list(questions) and manifest['scope'] == 'formal'
+        assert manifest['question_order'] == list(questions) and manifest['scope'] == "submitted_question_ids"
         assert manifest['config']['paths']['data_root'] == str(directory)
         assert len(read_jsonl(args.run_dir / 'trace.jsonl')) == Generator.calls == 500
         assert efficiency['generation_completed_questions'] == 500
@@ -137,7 +137,11 @@ def check_runs():
         assert len(read_jsonl(args.run_dir / 'predictions.jsonl')[0]['retrieved_record_ids']) == 125
         trace = read_jsonl(args.run_dir / 'trace.jsonl')
         assert len(trace) == 1 and trace[0]['llm_attempts'] == []
-        assert asyncio.run(evaluation.evaluate_run(args.run_dir))['status'] == 'debug_only'
+        assets["records"].update({str(i): ("table", {}) for i in range(125)})
+        with patch.object(evaluation, "load_assets", return_value=assets), \
+             patch("answer_llm.evaluate_answer_llm", AsyncMock(return_value=llm)):
+            subset = asyncio.run(evaluation.evaluate_run(args.run_dir))
+        assert subset["questions"] == 1 and subset["status"] == "scored"
         efficiency = json.loads((args.run_dir / 'efficiency.json').read_text())
         assert efficiency['generation_completed_questions'] == 0
         assert all(value is None for value in efficiency['metrics']['LLM Tokens per Question'].values())

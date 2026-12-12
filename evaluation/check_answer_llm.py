@@ -145,13 +145,17 @@ async def check():
             assert offline['per_question']['3'] == {'score': None, 'decision': 'pending'}
             assert offline['per_question']['4']['score'] == 0
             make.assert_not_called()
-            zeros = await answer_llm.evaluate_answer_llm({}, data, out / 'zero', execute=True)
-            assert zeros['metric'] == 0 and zeros['pending_questions'] == 0
+            try:
+                await answer_llm.evaluate_answer_llm({}, data, out / "zero", execute=True)
+            except ValueError as exc:
+                assert "at least one" in str(exc)
+            else:
+                raise AssertionError("Empty predictions accepted")
             make.assert_not_called()
         fake = FakeGenerator({'1': 'equivalent', '2': ' equivalent\n', '3': 'different'})
         with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', side_effect=factory(fake)) as make:
             scored = await answer_llm.evaluate_answer_llm(submissions, data, out / 'scored', execute=True)
-            assert scored['metric'] == 0.4 and scored['pending_questions'] == 0
+            assert scored['metric'] == 50 and scored['pending_questions'] == 0
             assert fake.closed and fake.prepared[0]['prediction_text'] == 'The USA.'
             assert fake.prepared[1]['prediction_text'] == '["United States"]'
             assert fake.prepared[1]['predicted_answers'] == ['United States']
@@ -167,7 +171,7 @@ async def check():
             assert all(set(row) == {'cache_key', 'decision'} for row in cache['decisions'])
         with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator') as make:
             cached = await answer_llm.evaluate_answer_llm(submissions, data, out / 'scored', execute=True)
-            assert cached['metric'] == 0.4
+            assert cached['metric'] == 50
             make.assert_not_called()
             changed = deepcopy(submissions)
             changed['1']['answer_text'] = 'Canada'
@@ -329,7 +333,7 @@ async def check_grounding(out, data):
     fake = SupportJudge({})
     with patch('naive_rag.config.load_config', side_effect=runtime), patch.object(judge, 'make_generator', return_value=fake):
         result = await answer_llm.evaluate_answer_llm(submissions, data, out / 'grounding', execute=True)
-    assert result['metric'] == 1 and result['pending_questions'] == 0
+    assert result['metric'] == 100 * 5 / 11 and result['pending_questions'] == 0
     for qid in ('1', '2', '6', '9', '10', '11'):
         assert result['per_question'][qid] == {'score': 0, 'decision': 'different'}
     for qid in ('3', '4', '5', '7', '8'):
@@ -426,18 +430,18 @@ async def check_api(out, data):
         with patch.dict(os.environ, {'HERO_CHECK_API_KEY': 'fixture-secret'}), \
              patch('httpx.AsyncClient', side_effect=lambda **kwargs: original_client(transport=httpx.MockTransport(handle), **kwargs)), \
              patch('naive_rag.config.load_config') as local, patch.object(judge, 'make_generator') as gpu:
-            empty = await answer_llm.evaluate_answer_llm({}, data, out / (protocol + '-zero'),
+            empty = await answer_llm.evaluate_answer_llm({"1": prediction("", status="failed")}, data, out / (protocol + '-zero'),
                 backend='api', runtime_path=config_path, execute=True)
             assert empty['metric'] == 0 and not requests
             result = await answer_llm.evaluate_answer_llm({'1': prediction('USA')}, data, out / protocol,
                 backend='api', runtime_path=config_path, execute=True)
-            assert result['metric'] == .2 and result['pending_questions'] == 0 and len(requests) == 1
+            assert result['metric'] == 100 and result['pending_questions'] == 0 and len(requests) == 1
             assert result['context']['judge_config']['request_timeout_seconds'] == 60
             assert result['context']['judge_config']['retries'] == 3
             assert result['context']['judge_config']['retry_delay_seconds'] == 5
             cached = await answer_llm.evaluate_answer_llm({'1': prediction('USA')}, data, out / protocol,
                 backend='api', runtime_path=config_path, execute=True)
-            assert cached['metric'] == .2 and len(requests) == 1
+            assert cached['metric'] == 100 and len(requests) == 1
             local.assert_not_called()
             gpu.assert_not_called()
         assert not list((out / protocol).glob('*.jsonl'))

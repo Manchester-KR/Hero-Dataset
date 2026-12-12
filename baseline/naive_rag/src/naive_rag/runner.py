@@ -184,9 +184,10 @@ async def run_experiment(config, directory=None, index_dir=None, serialized_dir=
         raise ValueError('--limit requires --debug and a positive sample count')
     data = require_path(config, 'data_root')
     # No answer or annotation object crosses the method boundary.
-    questions = {row['question_id']: row['question'] for row in read_jsonl(data / 'qa_pairs.jsonl')}
-    if len(questions) != 500:
-        raise ValueError('expected 500 QA questions')
+    qa_rows = read_jsonl(data / "qa_pairs.jsonl")
+    questions = {row["question_id"]: row["question"] for row in qa_rows}
+    if not questions or len(questions) != len(qa_rows):
+        raise ValueError("expected a nonempty QA file with unique question IDs")
     order = sorted(questions)
     random.Random(config['execution']['run_seed']).shuffle(order)
     if limit is not None:

@@ -101,7 +101,7 @@ async def check():
             assert judge_call.call_args.kwargs['backend'] == 'api'
             assert judge_call.call_args.kwargs['runtime_path'] == api_config
             assert judge_call.call_args.kwargs['execute'] is True
-            (directory / 'run_manifest.json').write_text(json.dumps({'question_order': [str(i) for i in range(500)],
+            (directory / 'run_manifest.json').write_text(json.dumps({'question_order': ["9", "7435", "unused"],
                 'scope': 'full', 'config': {'paths': {'data_root': 'fixture'}}}))
             (directory / 'trace.jsonl').write_text('')
             with patch.object(sys, 'argv', ['run.py', '--run-dir', str(directory), '--answer-llm',
@@ -146,12 +146,15 @@ async def check():
              patch.object(judge, 'make_generator', return_value=empty_judge):
             empty = await run.evaluate_predictions(empty_path, directory / 'completed-empty', answer_llm=True)
         assert empty['metrics']['Answer LLM'] == 0 and len(empty_judge.payloads) == 1
+        assert empty["questions"] == 1 and empty["reference_questions"] == 2
+        assert len((directory / "completed-empty/per_question.jsonl").read_text().splitlines()) == 1
         assert empty_judge.payloads[0]['question_id'] == '9' and empty_judge.closed
         pending = deepcopy(judged)
         pending.update(metric=None, pending_questions=1)
         pending['per_question']['9'] = {'score': None, 'decision': 'pending'}
         with patch.object(run, 'load_assets', return_value=assets), patch.object(answer_llm, 'evaluate_answer_llm', new_callable=AsyncMock, return_value=pending), patch.object(sys, 'argv', ['run.py', '--run-dir', str(directory), '--answer-llm']), redirect_stdout(io.StringIO()):
             assert await run.main_async() == 3
+        assert json.loads((directory / "efficiency.json").read_text())["questions"] == 2
         final = json.loads((directory / 'metrics/summary.json').read_text())
         assert final['status'] == 'pending_answer_llm' and final['metrics']['Answer Set EM'] == 0
         with patch.object(naive_rag_main, 'load_config', return_value={'generation': {}, 'runtime_config': 'runtime.yml'}), patch.dict(sys.modules, {'naive_rag.runner': SimpleNamespace(run_experiment=AsyncMock(return_value=directory))}), patch.object(run, 'evaluate_run', new_callable=AsyncMock, return_value={'status': 'scored'}) as evaluate_run, redirect_stdout(io.StringIO()):

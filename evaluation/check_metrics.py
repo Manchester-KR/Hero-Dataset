@@ -66,7 +66,7 @@ assert result['Answer LLM'] is None and summary['metrics']['Answer LLM'] is None
 assert summary['status'] == 'scored' and summary['answer_llm_status'] == 'not_evaluated'
 assert summary['dataset_version'] == '1.0.0'
 assert summary['metrics']['Precision'] == summary['metrics']['Recall'] == 50
-assert summary['evaluator_version'] == 'hero-quality-scorer-v14'
+assert summary['evaluator_version'] == 'hero-quality-scorer-v15'
 assert set(summary['metrics']) == set(summary['supported_metrics']) == {
     'Precision', 'Recall', 'Hit@50', 'MRR@50', 'Answer Set EM', 'Answer LLM'}
 assert 'pending_answer_pairs' not in summary
@@ -134,11 +134,23 @@ for status in ('failed', 'timeout', 'refused'):
     assert result['MRR@50'] == .5 and result['Hit@50'] == 1
     assert result['Precision'] == result['Recall'] == .5
     assert result['Answer Set EM'] == result['Answer LLM'] == 0
-for submissions in ({}, {'q': {'question_id': 'q', 'answers': []}}):
-    current_summary, results = evaluate(submissions, assets)
-    assert all(results[0][name] == 0 for name in summary['supported_metrics'] if name != 'Answer LLM')
-    assert results[0]['Answer LLM'] is None if submissions else results[0]['Answer LLM'] == 0
-    assert current_summary['answer_llm_status'] == ('not_evaluated' if submissions else 'scored')
+for invalid in ([], [row, row], [{"question_id": "unknown"}]):
+    assert validate_submissions(invalid, assets)[1]
+try:
+    evaluate({}, assets)
+except ValueError as exc:
+    assert "at least one" in str(exc)
+else:
+    raise AssertionError("Empty predictions accepted")
+
+subset = {"long": {"answers": ["correct"]}, "short": {"status": "timeout"}}
+report, results = evaluate(subset, macro_assets)
+assert [r["question_id"] for r in results] == ["long", "short"]
+assert report["questions"] == 2 and report["reference_questions"] == 3
+assert report["metrics"]["Answer Set EM"] == 50 and report["unsuccessful_questions"] == 1
+current_summary, results = evaluate({"q": {"question_id": "q", "answers": []}}, assets)
+assert all(results[0][name] == 0 for name in summary["supported_metrics"] if name != "Answer LLM")
+assert results[0]["Answer LLM"] is None and current_summary["answer_llm_status"] == "not_evaluated"
 
 for answer_text_value in (None, 1, False, [], {}):
     _, errors = validate_submissions([{**row, 'answer_text': answer_text_value}], assets)
@@ -209,7 +221,7 @@ assert efficiency['metrics']['LLM Generation Time per Question'] == 5
 assert efficiency['successful_questions'] == efficiency['failed_questions'] == 2
 assert efficiency['generation_completed_questions'] == 3
 assert all(count == 3 for count in efficiency['complete_question_coverage'].values())
-assert efficiency['efficiency_version'] == 'hero-successful-generation-efficiency-v5'
+assert efficiency['efficiency_version'] == 'hero-successful-generation-efficiency-v6'
 assert efficiency['reporting_scope'] == 'completed_generation_attempts_over_generation_completed_questions'
 assert 'End-to-end Latency' not in efficiency['metrics']
 assert 'total_tokens' not in json.dumps(efficiency)
@@ -218,6 +230,9 @@ large_run = [{'question_id': str(i), 'status': 'completed', 'attempts_complete':
               'llm_attempts': [attempt('completed', 12, 8, 2.0)]} if i < 400 else
              {'question_id': str(i), 'status': 'failed'} for i in range(500)]
 large_summary = summarize(large_run, [str(i) for i in range(500)])
+partial_summary = summarize(large_run, ['1', '2'])
+assert partial_summary['trace_questions'] == partial_summary['questions'] == 2
+assert partial_summary['generation_completed_questions'] == 2
 assert large_summary['total_questions'] == 500 and large_summary['successful_questions'] == 400
 assert large_summary['generation_completed_questions'] == 400
 assert large_summary['metrics']['LLM Tokens per Question'] == {'input_tokens': 12, 'output_tokens': 8}

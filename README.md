@@ -34,7 +34,7 @@ The [reference environment](reproducibility/README.md) lists the RTX A6000 48 GB
 
 ## Evaluate predictions
 
-The evaluator reports macro Precision and Recall over each question's complete returned source set, Hit@K and MRR@K (`--k`, default 50), Answer Set EM, and optional Answer LLM. Ranked submissions have no fixed length limit. Baseline runs report mean input tokens, output tokens, LLM calls, and generation time in seconds per question.
+Submit one prediction per question to evaluate. The evaluator averages over the submitted IDs, including explicit failures. Compare methods on identical ID sets. It reports macro Precision and Recall over each question's complete returned source set, Hit@K and MRR@K (`--k`, default 50), Answer Set EM, and optional Answer LLM. Ranked submissions have no fixed length limit. Baseline runs report mean input tokens, output tokens, LLM calls, and generation time in seconds per question.
 
 Follow the [evaluation guide](evaluation/README.md) for prediction format, metric definitions, commands, and judge configuration. For predictions produced by another method:
 

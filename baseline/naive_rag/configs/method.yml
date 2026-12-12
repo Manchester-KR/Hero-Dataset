@@ -162,11 +162,10 @@ telemetry:
   response_storage: final_response_text_and_allowlisted_metadata_only
 
 execution:
-  questions_per_complete_experiment: 500
   index_storage: files_on_disk
   index_loading: independent_ram_and_gpu_copy_per_run
   gpu_index_concurrency: single_owner_with_serialized_calls_or_batching
-  runs_per_command: 1  # one full 500-question experiment; no automatic repetition
+  runs_per_command: 1  # no automatic repetition
   run_seed: 0  # --seed overrides experiment execution.run_seed, then this default
   question_order: seeded_shuffle_of_sorted_question_ids
   local_question_seed: integer_linear_combination_v1

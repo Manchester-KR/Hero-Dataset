@@ -26,18 +26,15 @@ async def evaluate_predictions(predictions, output_dir, data_dir=DEFAULT_DATA, r
     output_dir.mkdir(parents=True, exist_ok=True)
     if not evaluation_manifest.exists():
         write_json(evaluation_manifest, binding)
-    manifest = None
-    if run_dir is not None:
-        run_dir = Path(run_dir)
-        manifest = json.loads((run_dir / 'run_manifest.json').read_text())
-        efficiency = summarize(read_jsonl(run_dir / 'trace.jsonl'), manifest['question_order'])
-        efficiency['scope'] = manifest['scope']
-        write_json(run_dir / 'efficiency.json', efficiency)
     submissions, errors = validate_submissions(read_jsonl(predictions), assets)
     if errors:
         write_json(output_dir / 'validation_errors.json', errors)
         raise ValueError('invalid prediction file; see validation_errors.json')
     (output_dir / 'validation_errors.json').unlink(missing_ok=True)
+    if run_dir is not None:
+        run_dir = Path(run_dir)
+        efficiency = summarize(read_jsonl(run_dir / "trace.jsonl"), submissions)
+        write_json(run_dir / "efficiency.json", efficiency)
     summary, results = evaluate(submissions, assets, k)
     from answer_llm import evaluate_answer_llm
     llm = await evaluate_answer_llm(submissions, assets, output_dir, runtime_path=answer_llm_runtime,
@@ -52,8 +49,6 @@ async def evaluate_predictions(predictions, output_dir, data_dir=DEFAULT_DATA, r
     for row in results:
         decision = llm['per_question'][row['question_id']]
         row.update({'Answer LLM': decision['score'], 'answer_llm_decision': decision['decision']})
-    if manifest is not None:
-        summary['scope'] = manifest['scope']
     write_json(output_dir / 'summary.json', summary)
     write_jsonl(output_dir / 'per_question.jsonl', results)
     write_json(evaluation_manifest, {**binding, 'answer_llm_context': llm['context']})
@@ -63,11 +58,6 @@ async def evaluate_predictions(predictions, output_dir, data_dir=DEFAULT_DATA, r
 async def evaluate_run(run_dir, answer_llm=False, answer_llm_runtime=None, answer_llm_backend='local', k=DEFAULT_K):
     run_dir = Path(run_dir)
     manifest = json.loads((run_dir / 'run_manifest.json').read_text())
-    if len(manifest['question_order']) < 500:
-        efficiency = summarize(read_jsonl(run_dir / 'trace.jsonl'), manifest['question_order'])
-        efficiency['scope'] = 'debug'
-        write_json(run_dir / 'efficiency.json', efficiency)
-        return {'status': 'debug_only', 'questions': len(manifest['question_order']), 'quality': 'full-500 scoring skipped'}
     directory = 'metrics' if k == DEFAULT_K else f'metrics_k{k}'
     return await evaluate_predictions(run_dir / 'predictions.jsonl', run_dir / directory,
                                       manifest['config']['paths']['data_root'], run_dir=run_dir,

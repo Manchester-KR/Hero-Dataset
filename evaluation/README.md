@@ -1,6 +1,6 @@
 # Hero Dataset evaluation
 
-The evaluator accepts Hero Dataset v1.1.0 and v1.0.0. Both contain 500 questions and 665 answer items. Version 1.1.0 adds `source_split` for provenance only. The default evaluation still covers all 500 questions. Install the complete release using the [data instructions](../Data/README.md). Questions, answers, and question-specific `evidence_refs` are in `Data/qa_pairs.jsonl`. `Data/evidence_annotations.jsonl` joins those references to precise `gold_units`, provenance, and global collection labels. Corpus files are `Data/data_repository/kg.jsonl`, `tables.jsonl`, and `infoboxes.jsonl`.
+The evaluator accepts Hero Dataset v1.1.0 and v1.0.0. Both contain 500 questions and 665 answer items. Version 1.1.0 adds `source_split` for provenance only. The prediction file defines the evaluation set. Each submitted question ID counts once. IDs absent from the file are excluded. Install the complete release using the [data instructions](../Data/README.md). Questions, answers, and question-specific `evidence_refs` are in `Data/qa_pairs.jsonl`. `Data/evidence_annotations.jsonl` joins those references to precise `gold_units`, provenance, and global collection labels. Corpus files are `Data/data_repository/kg.jsonl`, `tables.jsonl`, and `infoboxes.jsonl`.
 
 KG evidence uses content-derived `kg:sha256:…` IDs and the selector `{"unit":"statement"}`. Tables and infoboxes use complete record IDs and fine selectors. Collection labels do not determine question-specific relevance. Keep QA, annotations, corpus files, and predictions bound to the same complete dataset.
 
@@ -16,7 +16,7 @@ Run evaluation through `bash scripts/evaluate.sh`. Without `--answer-llm`, retri
 | `answer_llm.py`, `judge.py`, `answer_llm_prompt.txt` | Joint answer-and-evidence judge, local/API backends, and reusable cache |
 | `summarize.py` | Per-run efficiency accounting |
 
-Run from the repository root after installing the baseline environment and dataset. Choose an absent or empty metrics directory for a new evaluation:
+Run from the repository root after installing the baseline environment and dataset. Choose a new output directory when upgrading from earlier scoring versions. Keep the parent directory free of incompatible judge caches. For example:
 
 ```bash
 bash scripts/evaluate.sh \
@@ -65,7 +65,7 @@ bash scripts/evaluate.sh --run-dir outputs/runs/my-run \
   --answer-llm --answer-llm-config configs/runtime.yml
 ```
 
-This also summarizes generation efficiency. `--data-dir` selects the corpus location for standalone predictions; baseline runs use their recorded data location. Full Naive RAG runs automatically score quality and use local Qwen for Answer LLM unless `--skip-judge` is set. Debug subsets report efficiency and skip full-500 quality scoring.
+This also summarizes generation efficiency. `--data-dir` selects the corpus location for standalone predictions; baseline runs use their recorded data location. Naive RAG runs automatically score quality and use local Qwen for Answer LLM unless `--skip-judge` is set. Both entry points score any nonempty subset, including debug runs. The run manifest supplies the data location. Its planned question order does not determine the score.
 
 ### Ranking cutoff
 
@@ -85,13 +85,13 @@ JSONL contains one question per line. IDs must be strings; omitted `status` defa
 {"question_id":"9","status":"completed","retrieved_record_ids":["kg:sha256:a622d12347e7c8f9352a9e45bf9263df69727dd3a54d4bc63a42bdf325f71c22"],"answers":["English"],"citations":[{"source_record_id":"kg:sha256:a622d12347e7c8f9352a9e45bf9263df69727dd3a54d4bc63a42bdf325f71c22","selector":{"unit":"statement"}}]}
 ```
 
-This example cites the released original-language statement for Encanto. A complete submission still contains all 500 questions.
+This example cites the released original-language statement for Encanto. This single row is a valid submission. Empty files, duplicate question IDs and unknown question IDs are rejected.
 
 - `retrieved_record_ids`: unique corpus IDs in ranked order. Use atomic KG `record_uid` and complete table/infobox `evidence_id`, retaining suffixes such as `@occ`. Invalid IDs or duplicate ranks reject the submission; ranks are not repaired.
 - `answers`: independent answer texts, supplied as strings or answer objects. Answer Set EM compares their text with QA gold labels; IDs do not establish aliases.
 - `answer_text`: optional complete final answer string for Answer LLM. If absent, the evaluator renders `answers`. It does not change Answer Set EM. Do not include reasoning text.
 - `citations`: source IDs with valid fine-grained selectors, without a count limit. They need not occur in the ranking. Their actual contents are resolved and supplied to the Answer LLM judge, which decides support jointly with answer correctness, including when no citations were supplied.
-- `status`: `completed`, `failed`, `timeout`, or `refused`. Non-completed and missing predictions receive zero on answer metrics. Retrieval still scores any retained legal ranking independently of generation status; missing or empty rankings score zero.
+- `status`: `completed`, `failed`, `timeout`, or `refused`. Submitted non-completed predictions count in the denominator and receive zero on answer metrics. Retrieval still scores any retained legal ranking independently of generation status; missing or empty rankings score zero.
 
 Failures must remain structurally valid. The baseline retains legal rankings and writes empty answer/citation arrays on failure.
 
@@ -109,7 +109,7 @@ A whole-table citation is structurally legal for any corpus table, but a method 
 
 ## Quality metrics
 
-All six columns are computed per question, macro-averaged over the fixed 500 questions, and multiplied by 100. Gold retrieval records are each question's deduplicated `source_record_id` values: atomic statements for KG, complete parents for tables and infoboxes. Precision and Recall use the complete returned source set, with no rank cutoff; they are not calculated from pooled counts across questions. There is no fixed limit on the number of returned records. An empty list receives zero for all four retrieval metrics.
+All six columns are computed per question, macro-averaged over the submitted question IDs, and multiplied by 100. Gold retrieval records are each question's deduplicated `source_record_id` values: atomic statements for KG, complete parents for tables and infoboxes. Precision and Recall use the complete returned source set, with no rank cutoff; they are not calculated from pooled counts across questions. There is no fixed limit on the number of returned records. An empty list receives zero for all four retrieval metrics.
 
 | Family | Columns | Per-question definition |
 | --- | --- | --- |
@@ -136,14 +136,38 @@ Citation contents are read from the frozen public corpus. A KG citation includes
 
 The local judge reuses the method’s `non_thinking` sampling profile: `enable_thinking=false`, `do_sample=true`, temperature 0.7, top-p 0.8, top-k 20, min-p 0, presence penalty 1.5, and repetition penalty 1.0. Seed is fixed to 0; judge output is capped at 16 tokens, within the runtime budgets. Sampling settings are bound to the decision cache; changing them requires a fresh cache context.
 
-Only `equivalent` and `different` are accepted. Other outputs, including `uncertain`, are invalid and are never translated into a score. Inference errors, timeouts, and invalid output remain pending with `null` scores. If a completed question remains unresolved, aggregate Answer LLM is `null`; retrieval and Answer Set EM remain available. Missing or failed method predictions still contribute zero in the full denominator. Invalid configuration, missing credentials or model artifacts, and initialization errors stop evaluation with an error instead of producing pending scores.
+Only `equivalent` and `different` are accepted. Other outputs, including `uncertain`, are invalid and are never translated into a score. Inference errors, timeouts, and invalid output remain pending with `null` scores. If a completed question remains unresolved, aggregate Answer LLM is `null`; retrieval and Answer Set EM remain available. Submitted failures contribute zero. Invalid configuration, missing credentials or model artifacts, and initialization errors stop evaluation with an error instead of producing pending scores.
 
 Cached decisions are bound to the question, complete prediction fields, gold answers, selected citation contents, dataset, prompt, backend, model, and runtime configuration. A mismatched context is rejected. Compare Answer LLM results only with the same evaluator version and judge configuration. Only judge context and binary decisions are cached; judge calls, tokens, time, and cost statistics are not logged.
 
+## Reproduce the paper's 228-question comparison
+
+Keep the complete v1.1.0 data installed. Submit predictions for the same 82 dev and 146 test IDs for each method. Include explicit failure rows so every method has the same denominator. A 228-row prediction file can be scored directly with the standard command above. For a full run, first select the predictions by ID. Run this from the repository root with `run_dir` set to the baseline directory:
+
+```bash
+python - "$run_dir" <<'PYTHON'
+import json, sys
+from pathlib import Path
+
+run = Path(sys.argv[1])
+with open("Data/qa_pairs.jsonl", encoding="utf-8") as f:
+    ids = {q["question_id"] for q in map(json.loads, f) if q["source_split"] in ("dev", "test")}
+with (run / "predictions.jsonl").open(encoding="utf-8") as f:
+    rows = [r for r in map(json.loads, f) if r["question_id"] in ids]
+assert len(rows) == len(ids) == 228 and {r["question_id"] for r in rows} == ids
+with (run / "dev-test.jsonl").open("x", encoding="utf-8") as f:
+    for row in rows:
+        print(json.dumps(row), file=f)
+PYTHON
+bash scripts/evaluate.sh --predictions "$run_dir/dev-test.jsonl" --output-dir "$run_dir/dev-test-metrics"
+```
+
+For Naive RAG, append `--answer-llm` to the scoring command. Leave it off for both FiD methods. To include efficiency, use a fresh run directory with the selected predictions named `predictions.jsonl`, the original `trace.jsonl` and `run_manifest.json`, then evaluate with `--run-dir`.
+
 ## Outputs and self-checks
 
-- `summary.json`: six quality columns, missing/failed counts, `answer_llm_status`, and `pending_answer_llm_questions`.
-- `per_question.jsonl`: all 500 results, normalized answer counts, and unconfirmed citation keys.
+- `summary.json`: six quality columns, the denominator (`questions`, equal to `received_questions`), lookup-set size (`reference_questions`), `unsuccessful_questions`, `answer_llm_status`, and `pending_answer_llm_questions`.
+- `per_question.jsonl`: one result per prediction in input order, normalized answer counts, and unconfirmed citation keys.
 - `run_manifest.json`: input/data/evaluator bindings and `answer_llm_context` when judging runs.
 - `validation_errors.json`: rejected submission locations/reasons; no official score is produced.
 
@@ -161,7 +185,7 @@ conda run --no-capture-output -n Hero python -B evaluation/check_integration.py
 
 ## Efficiency
 
-Efficiency reports three families: `LLM Tokens per Question` (mean input and output counts separately), `LLM Calls per Question`, and `LLM Generation Time per Question`. Its denominator, `generation_completed_questions`, counts questions with at least one completed model-generation attempt, including those whose subsequent answer parsing or citation validation fails. `successful_questions` and `failed_questions` separately describe final prediction status. With no completed model generations, all efficiency means are `null`. Quality metrics still use all 500 questions.
+Efficiency reports three families: `LLM Tokens per Question` (mean input and output counts separately), `LLM Calls per Question`, and `LLM Generation Time per Question`. Its denominator, `generation_completed_questions`, counts questions with at least one completed model-generation attempt, including those whose subsequent answer parsing or citation validation fails. `successful_questions` and `failed_questions` separately describe final prediction status. With no completed model generations, all efficiency means are `null`. Only traces matching submitted question IDs are included. Quality metrics use every submitted question, including failures.
 
 For each question, sum only generation attempts with status `completed`: their actual input and output tokens, calls, and generation durations. Three attempts with two completed attempts contribute two calls and only those two attempts' tokens/time. Count prompt examples and chat wrapping in input; cached input is part of input and reasoning is part of output, neither added twice. Retain reasoning counts only, never thought text or reconstructable token IDs.
 

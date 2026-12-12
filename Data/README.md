@@ -4,6 +4,13 @@
 
 The dataset and on-disk schema version is `1.1.0`. KG identity uses `canonical-v1`. Future compatible corrections will use `1.1.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
 
+## Source snapshots
+
+- **English Wikipedia** — Tables and infoboxes come from the 20 March 2025 Wikimedia Enterprise HTML export for the main namespace (`enwiki-NS0-20250320-ENTERPRISE-HTML.json.tar.gz`).
+- **Wikidata** — We recovered historical entity revisions using an exclusive cutoff of `2025-03-20T00:00:00Z` (UTC). The latest eligible revision time was `2025-03-19T23:59:59Z`.
+
+The snapshot dates describe source selection. Individual revisions may be older. To inspect the source for a specific record, look up its `source_record_id` in `evidence_annotations.jsonl` and follow the revision links in `upstream`.
+
 ## Download and installation
 
 All three archives are available on [Zenodo](https://zenodo.org/records/25135970). If v1.0.0 is already installed, run only the following command from the v1.1.0 repository root.
@@ -132,7 +139,7 @@ A manually assigned table/infobox reference may not embed its parent ID; use the
 
 ## Collections and assignment boundary
 
-**Distractor evidence** is the union of `distractor_1`, `distractor_2`, and `distractor_3`, provisionally corresponding to paper categories N1, N2, and N3. The **evidence pool** is the union of Golden Evidence and all three distractor collections. Membership is global: absence from one question's references does not make a record a negative for that question.
+**Distractor evidence** is the union of `distractor_1`, `distractor_2`, and `distractor_3`, which correspond to $E_1$, $E_2$, and $E_3$ in the paper, respectively. The **evidence pool** is the union of Golden Evidence and all three distractor collections. Membership is global: absence from one question's references does not make a record a negative for that question.
 
 KG assignment follows canonical content deduplication:
 

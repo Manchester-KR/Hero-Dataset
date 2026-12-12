@@ -85,7 +85,7 @@ def main():
                 'config': {'method': 'BM25 + FiD', 'settings': settings,
                            'paths': {'data_root': str(args.questions.resolve().parent)}},
                 'question_order': list(questions), 'expected_questions': len(questions),
-                'scope': 'formal' if len(questions) == 500 else 'debug'}
+                "scope": "submitted_question_ids"}
     write_json(run_dir / 'run_manifest.json', manifest)
 
     with (run_dir / 'predictions.jsonl').open('x', encoding='utf-8') as predictions, \
@@ -117,8 +117,8 @@ def main():
             write_jsonl(traces, {'trace_version': 'bm25-fid-trace-v1', 'question_id': question_id,
                                 'status': prediction['status'], 'attempts_complete': True,
                                 'llm_attempts': attempts})
-    efficiency = summarize(read_jsonl(run_dir / 'trace.jsonl'), manifest['question_order'])
-    efficiency['scope'] = manifest['scope']
+    predictions = read_jsonl(run_dir / "predictions.jsonl")
+    efficiency = summarize(read_jsonl(run_dir / "trace.jsonl"), [row["question_id"] for row in predictions])
     write_json(run_dir / 'efficiency.json', efficiency)
     print(f'Predictions saved to {run_dir / "predictions.jsonl"}', flush=True)
 

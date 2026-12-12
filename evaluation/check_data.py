@@ -87,6 +87,8 @@ with tempfile.TemporaryDirectory(prefix='hero-data-check-') as directory:
     assert updated['context']['dataset_version'] == updated['context']['data_format_version'] == '1.1.0'
     assert updated['context']['data_fingerprint'] != assets['context']['data_fingerprint']
     assert updated['gold'] == assets['gold']
+    write(data / "qa_pairs.jsonl", qa[:1])
+    assert list(load_assets(data)["gold"]) == ["0"]
     invalid = []
     invalid.append(([qa[0], *with_split[1:]], annotations, 'source_split'))
     invalid.append(([{**qa[0], 'source_split': 'invalid'}, *with_split[1:]], annotations, 'source_split'))

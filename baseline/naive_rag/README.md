@@ -102,7 +102,7 @@ bash scripts/evaluate.sh --run-dir outputs/runs/naive-rag-k100 \
   --answer-llm --answer-llm-config configs/runtime.yml
 ```
 
-For a small inference trial, use a different run directory and add `--debug --limit 3`. Debug runs summarize efficiency and skip full-dataset quality evaluation. `--config` selects another runtime file, `--mode thinking` selects the thinking profile, and `--resume` continues the same experiment. Each new experiment uses its own run directory. See the [evaluation guide](../../evaluation/README.md) for score definitions and output format.
+For a small inference trial, use a different run directory and add `--debug --limit 3`. The evaluator scores the submitted questions and summarizes their generation efficiency. `--config` selects another runtime file, `--mode thinking` selects the thinking profile, and `--resume` continues the same experiment. Each new experiment uses its own run directory. See the [evaluation guide](../../evaluation/README.md) for score definitions and output format.
 
 ## Serialization, chunking, and retrieval
 

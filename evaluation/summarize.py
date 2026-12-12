@@ -6,8 +6,13 @@ from pathlib import Path
 
 
 def summarize(traces, expected_ids):
-    rows = {row['question_id']: row for row in traces}
     expected_ids = list(expected_ids)
+    if not expected_ids or any(not isinstance(qid, str) or not qid for qid in expected_ids):
+        raise ValueError("expected nonempty prediction question IDs")
+    selected = set(expected_ids)
+    if len(selected) != len(expected_ids):
+        raise ValueError("duplicate prediction question ID")
+    rows = {row["question_id"]: row for row in traces if row["question_id"] in selected}
     sums = {'input_tokens': 0, 'output_tokens': 0, 'calls': 0, 'seconds': 0.0}
     coverage = dict.fromkeys(sums, 0)
     successful = failed = generation_completed = missing = unknown = 0
@@ -55,7 +60,8 @@ def summarize(traces, expected_ids):
     def mean(key):
         return sums[key] / generation_completed if generation_completed and not missing and not unknown and coverage[key] == generation_completed else None
 
-    return {'efficiency_version': 'hero-successful-generation-efficiency-v5',
+    return {'efficiency_version': 'hero-successful-generation-efficiency-v6',
+            "scope": "submitted_question_ids",
             'reporting_scope': 'completed_generation_attempts_over_generation_completed_questions',
             'questions': len(expected_ids), 'total_questions': len(expected_ids), 'trace_questions': len(rows),
             'successful_questions': successful, 'failed_questions': failed,
@@ -71,10 +77,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-dir', type=Path, required=True)
     args = parser.parse_args()
-    manifest = json.loads((args.run_dir / 'run_manifest.json').read_text())
+    with (args.run_dir / "predictions.jsonl").open(encoding="utf-8") as stream:
+        ids = [json.loads(line)["question_id"] for line in stream if line.strip()]
     traces = [json.loads(line) for line in (args.run_dir / 'trace.jsonl').read_text().splitlines() if line.strip()]
-    result = summarize(traces, manifest['question_order'])
-    result['scope'] = manifest['scope']
+    result = summarize(traces, ids)
     (args.run_dir / 'efficiency.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

@@ -81,6 +81,8 @@ def api_config(path):
 async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None, cache_path=None, execute=False,
                               backend='local'):
 
+    if not submissions:
+        raise ValueError("prediction file must contain at least one question")
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     cache_path = Path(cache_path) if cache_path else output_dir / 'answer_llm_cache.json'
@@ -121,9 +123,8 @@ async def evaluate_answer_llm(submissions, assets, output_dir, runtime_path=None
     except ValueError as exc:
         raise ValueError('Answer LLM cache context differs or is invalid; use a new cache path: ' + str(cache_path)) from exc
     results, pending, source_labels = {}, [], None
-    for qid in assets['gold']:
-        row = submissions.get(qid)
-        if row is None or row.get('status', 'completed') != 'completed':
+    for qid, row in submissions.items():
+        if row.get("status", "completed") != "completed":
             results[qid] = {'score': 0, 'decision': 'different'}
             continue
         if 'answer_text' in row:
