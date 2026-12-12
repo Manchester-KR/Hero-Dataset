@@ -1,39 +1,45 @@
 # Hero Dataset data
 
-**v1.0.0 — official release, published 3 December 2026 on [Zenodo](https://zenodo.org/records/24781138), DOI [10.5281/zenodo.24781138](https://doi.org/10.5281/zenodo.24781138).** The dataset contains 500 human-confirmed questions (245 `movies`, 255 `tvseries`), 665 answer items, and 2,291 golden evidence uses. Each KG record is one unique complete statement with all qualifiers. There is one evaluation set, without an additional train/development split.
+**Hero Dataset v1.1.0** adds the original CompMix-IR split to each of the 500 questions. Questions, answers, evidence references, annotations, and corpus records are unchanged from [v1.0.0](https://doi.org/10.5281/zenodo.24781138). The dataset contains 245 movie questions, 255 TV series questions, 665 answer items, and 2,291 golden evidence uses.
 
-The dataset and on-disk schema version is `1.0.0`. KG identity uses `canonical-v1`. Future compatible corrections will use `1.0.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
+The dataset and on-disk schema version is `1.1.0`. KG identity uses `canonical-v1`. Future compatible corrections will use `1.1.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
 
 ## Download and installation
 
-Download all three v1.0.0 files together. QA and annotation files use gzip compression; the corpus uses a tar.gz archive.
+For a fresh installation, use the updated QA file from this tag and the two unchanged archives from Zenodo. If v1.0.0 is already installed, run only the following command from the v1.1.0 repository root.
+
+```bash
+gzip -dc Data/releases/v1.1.0/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
+```
+
+Use a fresh evaluation output directory after upgrading because the QA file fingerprint changes.
 
 | Download | Local destination |
 | --- | --- |
-| [qa_pairs.jsonl.gz](https://zenodo.org/records/24781138/files/qa_pairs.jsonl.gz?download=1) | Decompress to `Data/qa_pairs.jsonl` |
+| [qa_pairs.jsonl.gz](releases/v1.1.0/qa_pairs.jsonl.gz) | Decompress to `Data/qa_pairs.jsonl` |
 | [evidence_annotations.jsonl.gz](https://zenodo.org/records/24781138/files/evidence_annotations.jsonl.gz?download=1) | Decompress to `Data/evidence_annotations.jsonl` |
 | [data_repository.tar.gz](https://zenodo.org/records/24781138/files/data_repository.tar.gz?download=1) | Extract into `Data/` |
 
 From the repository root, download and extract the files:
 
 ```bash
-mkdir -p Data outputs/downloads/v1.0.0
-curl --fail --location --output outputs/downloads/v1.0.0/qa_pairs.jsonl.gz \
-  'https://zenodo.org/records/24781138/files/qa_pairs.jsonl.gz?download=1'
-curl --fail --location --output outputs/downloads/v1.0.0/evidence_annotations.jsonl.gz \
+mkdir -p Data outputs/downloads/v1.1.0
+cp Data/releases/v1.1.0/qa_pairs.jsonl.gz outputs/downloads/v1.1.0/
+curl --fail --location --output outputs/downloads/v1.1.0/evidence_annotations.jsonl.gz \
   'https://zenodo.org/records/24781138/files/evidence_annotations.jsonl.gz?download=1'
-curl --fail --location --output outputs/downloads/v1.0.0/data_repository.tar.gz \
+curl --fail --location --output outputs/downloads/v1.1.0/data_repository.tar.gz \
   'https://zenodo.org/records/24781138/files/data_repository.tar.gz?download=1'
-gzip -dc outputs/downloads/v1.0.0/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
-gzip -dc outputs/downloads/v1.0.0/evidence_annotations.jsonl.gz > Data/evidence_annotations.jsonl
-tar -xzf outputs/downloads/v1.0.0/data_repository.tar.gz -C Data
+(cd outputs/downloads/v1.1.0 && sha256sum -c ../../../Data/releases/v1.1.0/SHA256SUMS)
+gzip -dc outputs/downloads/v1.1.0/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
+gzip -dc outputs/downloads/v1.1.0/evidence_annotations.jsonl.gz > Data/evidence_annotations.jsonl
+tar -xzf outputs/downloads/v1.1.0/data_repository.tar.gz -C Data
 ```
 
 QA and annotations must be JSONL files after decompression. The tar archive already contains its `data_repository/` directory, so extract it into `Data/` rather than `Data/data_repository/`.
 
 ## Local paths
 
-All JSONL files use UTF-8 with one JSON object per line. Dataset files are excluded from Git. `configs/runtime.yml` defaults to this `Data/` directory; custom roots must contain the same relative layout:
+All JSONL files use UTF-8 with one JSON object per line. The versioned QA archive is included in Git. Extracted files and the two large archives remain local. `configs/runtime.yml` defaults to this `Data/` directory; custom roots must contain the same relative layout:
 
 ```text
 Data/
@@ -59,7 +65,10 @@ There is one row per question:
 | `question` | Final rewritten question |
 | `answers` | Nonempty confirmed-answer array; each item has string `id` and `label` |
 | `domain` | `movies` or `tvseries` |
+| `source_split` | Original CompMix-IR split, one of `train`, `dev`, or `test` |
 | `evidence_refs` | Exact references to this question's confirmed golden units |
+
+The `source_split` field records provenance only. We matched each `question_id`, including rewritten questions, to the original CompMix [train](https://qa.mpi-inf.mpg.de/compmix/train_set.json), [dev](https://qa.mpi-inf.mpg.de/compmix/dev_set.json), or [test](https://qa.mpi-inf.mpg.de/compmix/test_set.json) file used for the CompMix-IR split definitions. Of the 500 questions, 272 originate from train, 82 from dev, and 146 from test. Selecting dev and test yields 228 questions. These labels do not define training data for Hero Dataset or guarantee that a model has never seen a question. Keep them out of model inputs.
 
 Answer `id` is empty and confirmed answer text is stored in `label`. KG references are the `kg:sha256:…` record IDs themselves. Each identifies exactly one canonical statement, and references within a question are unique. Table and infobox references identify the annotated row, field, or complete source through their selectors.
 

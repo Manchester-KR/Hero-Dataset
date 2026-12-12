@@ -81,7 +81,15 @@ with tempfile.TemporaryDirectory(prefix='hero-data-check-') as directory:
     assert load_assets(data)['context']['data_fingerprint'] != assets['context']['data_fingerprint']
     write(data / 'data_repository/kg.jsonl', corpus['kg.jsonl'])
 
+    with_split = [{**row, 'source_split': ('train', 'dev', 'test')[i % 3]} for i, row in enumerate(qa)]
+    write(data / 'qa_pairs.jsonl', with_split)
+    updated = load_assets(data)
+    assert updated['context']['dataset_version'] == updated['context']['data_format_version'] == '1.1.0'
+    assert updated['context']['data_fingerprint'] != assets['context']['data_fingerprint']
+    assert updated['gold'] == assets['gold']
     invalid = []
+    invalid.append(([qa[0], *with_split[1:]], annotations, 'source_split'))
+    invalid.append(([{**qa[0], 'source_split': 'invalid'}, *with_split[1:]], annotations, 'source_split'))
     altered_qa = deepcopy(qa)
     altered_qa[0]['evidence_refs'] = ['missing']
     invalid.append((altered_qa, annotations, 'known evidence_refs'))

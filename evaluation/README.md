@@ -1,6 +1,6 @@
 # Hero Dataset evaluation
 
-The evaluator loads [Hero Dataset v1.0.0](https://zenodo.org/records/24781138), the initial release published on 3 December 2026: 500 questions and 665 answer items, with one complete qualified statement per KG record. Install the complete release using the [data instructions](../Data/README.md). Questions, answers, and question-specific `evidence_refs` are in `Data/qa_pairs.jsonl`. `Data/evidence_annotations.jsonl` joins those references to precise `gold_units`, provenance, and global collection labels. Corpus files are `Data/data_repository/kg.jsonl`, `tables.jsonl`, and `infoboxes.jsonl`.
+The evaluator accepts Hero Dataset v1.1.0 and v1.0.0. Both contain 500 questions and 665 answer items. Version 1.1.0 adds `source_split` for provenance only. The default evaluation still covers all 500 questions. Install the complete release using the [data instructions](../Data/README.md). Questions, answers, and question-specific `evidence_refs` are in `Data/qa_pairs.jsonl`. `Data/evidence_annotations.jsonl` joins those references to precise `gold_units`, provenance, and global collection labels. Corpus files are `Data/data_repository/kg.jsonl`, `tables.jsonl`, and `infoboxes.jsonl`.
 
 KG evidence uses content-derived `kg:sha256:…` IDs and the selector `{"unit":"statement"}`. Tables and infoboxes use complete record IDs and fine selectors. Collection labels do not determine question-specific relevance. Keep QA, annotations, corpus files, and predictions bound to the same complete dataset.
 

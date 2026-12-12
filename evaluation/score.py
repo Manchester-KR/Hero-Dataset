@@ -14,8 +14,9 @@ sys.path.insert(0, str(ROOT / 'baseline/naive_rag/src'))
 from naive_rag.serialization.identity import validate_atomic_record
 
 DEFAULT_DATA = ROOT / 'Data'
-DATASET_VERSION = '1.0.0'
-DATA_FORMAT_VERSION = '1.0.0'
+DATASET_VERSION = '1.1.0'
+DATA_FORMAT_VERSION = '1.1.0'
+LEGACY_VERSION = '1.0.0'
 GOLD_VERSION = 'human-curated-final500-2026-11-25-atomic-kg-v1.0.0'
 VERSION = 'hero-quality-scorer-v14'
 DEFAULT_K = 50
@@ -131,6 +132,11 @@ def load_assets(data_dir=DEFAULT_DATA):
     samples = {sample['question_id']: sample for sample in qa_rows}
     if len(samples) != len(qa_rows) or len(samples) != 500:
         raise ValueError('expected 500 unique QA questions')
+    has_split = any('source_split' in sample for sample in qa_rows)
+    if has_split:
+        for qid, sample in samples.items():
+            if sample.get('source_split') not in ('train', 'dev', 'test'):
+                raise ValueError('missing or invalid source_split: ' + qid)
     records = {}
     corpus_files = {'kb': ('data_repository/kg.jsonl', 'record_uid'),
                     'table': ('data_repository/tables.jsonl', 'evidence_id'),
@@ -216,7 +222,8 @@ def load_assets(data_dir=DEFAULT_DATA):
             fingerprints[relative] = hashlib.file_digest(stream, 'sha256').hexdigest()
     context = {
         'evaluator_version': VERSION, 'gold_version': GOLD_VERSION,
-        'dataset_version': DATASET_VERSION, 'data_format_version': DATA_FORMAT_VERSION,
+        'dataset_version': DATASET_VERSION if has_split else LEGACY_VERSION,
+        'data_format_version': DATA_FORMAT_VERSION if has_split else LEGACY_VERSION,
         'retrieval_units': {'kb': 'complete_statement', 'table': 'complete_table', 'info': 'complete_infobox'},
         'answer_matching_version': 'normalized_text_v2',
         'answer_normalization': 'NFC, casefold, collapse whitespace, trim; preserve all punctuation and symbols',
@@ -319,7 +326,7 @@ def evaluate(submissions, assets, k=DEFAULT_K):
                'unsuccessful_questions': sum(row['status'] in {'failed', 'timeout', 'refused'} for row in results),
                'unit': 'percent', 'metrics': metrics,
                'rank_cutoff': k, 'supported_metrics': list(names), 'unavailable_metrics': UNAVAILABLE_METRICS,
-               'dataset_version': DATASET_VERSION,
+               'dataset_version': assets['context'].get('dataset_version', LEGACY_VERSION),
                'gold_version': assets['context']['gold_version'], 'evaluator_version': VERSION,
                'scope': 'Fixed confirmed gold; unregistered valid evidence requires versioned review.',
                'efficiency': 'Not computed here; use summarize.py with baseline generation traces.'}
