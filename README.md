@@ -22,12 +22,13 @@ The [data guide](Data/README.md) describes the fields, source IDs, evidence sele
 
 ## Run a baseline
 
-Both baselines use a retriever + generator framework and produce predictions for the same evaluator. Run all commands from the repository root.
+Each baseline combines a retriever and a generator. UniHGKR-base + FiD runs on the 228 original CompMix-IR dev and test questions in Hero v1.1.0. Run all commands from the repository root.
 
 | Baseline | Retriever | Generator | Instructions |
 | --- | --- | --- | --- |
 | Naive RAG | BGE Large dense retrieval over text chunks | Qwen3.8-27B UD-Q4_K_M through llama.cpp | [Setup, model preparation, and execution](baseline/naive_rag/README.md) |
 | BM25 + FiD | BM25 over KG statements, table rows, and infobox entries | CONVINSE ConvMix FiD | [Setup, checkpoint preparation, and execution](baseline/BM25/README.md) |
+| UniHGKR-base + FiD | Domain-aware dense retrieval over KG statements, table rows, and infobox entries | CONVINSE ConvMix FiD | [Setup and dev/test prediction](baseline/UniHGKR/README.md) |
 
 The [reference environment](reproducibility/README.md) lists the RTX A6000 48 GB hardware, NVIDIA driver, CUDA components, and dependency versions used in our experiments. Use it to select compatible dependencies for your own hardware.
 
