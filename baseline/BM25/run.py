@@ -95,7 +95,7 @@ def main():
             hits = retriever.retrieve(question, args.k)
             evidences = [evidence for evidence, _ in hits]
             record_ids = list(dict.fromkeys(evidence.record_id for evidence in evidences))
-            prediction = {'question_id': question_id, 'retrieved_record_ids': record_ids[:100],
+            prediction = {'question_id': question_id, 'retrieved_record_ids': record_ids,
                           'status': 'completed', 'answers': [], 'citations': []}
             detail = {'question_id': question_id, 'k': args.k,
                       'retrieved_count': min(args.k, len(retriever.evidences)),
@@ -106,7 +106,7 @@ def main():
             if reader is not None:
                 generated, info = reader.generate(question, evidences)
                 attempts.append({'status': 'completed', 'candidate_count': info['calls'],
-                                 **{key: info[key] for key in ('input_tokens', 'output_tokens', 'total_tokens',
+                                 **{key: info[key] for key in ('input_tokens', 'output_tokens',
                                                              'generation_seconds')}})
                 answer, selection = answer_for_hero(question, generated, retriever.units(evidences))
                 if answer:

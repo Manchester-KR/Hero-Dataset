@@ -32,19 +32,19 @@ assert answer_text({'canonical_id': 'Q30', 'id': 'id'}) == 'Q30'
 assert answer_text({'id': 'fallback'}) == 'fallback'
 
 scores = text_scores(['Alpha', 'Beta'], ['BETA', 'alpha', 'Alpha', '  ', ''])
-assert scores['Answer Set F1'] == scores['Answer Set EM'] == 1
+assert scores['Answer Set EM'] == 1
 assert scores['matches'] == ['alpha', 'beta'] and scores['prediction_count'] == scores['gold_count'] == 2
-assert text_scores(['Alpha', 'Beta'], ['Alpha'])['Answer Set F1'] == 2 / 3
+assert text_scores(['Alpha', 'Beta'], ['Alpha'])['Answer Set EM'] == 0
 assert text_scores(['Alpha'], ['Alpha', 'Extra'])['Answer Set EM'] == 0
-assert text_scores(['Alpha'], ['', '---'])['Answer Set F1'] == 0
-assert text_scores(['---'], [])['Answer Set F1'] == text_scores(['---'], [])['Answer Set EM'] == 0
-assert text_scores([' '], [])['Answer Set F1'] == text_scores([' '], [])['Answer Set EM'] == 1
+assert text_scores(['Alpha'], ['', '---'])['Answer Set EM'] == 0
+assert text_scores(['---'], [])['Answer Set EM'] == 0
+assert text_scores([' '], [])['Answer Set EM'] == 1
 assert text_scores(['Alpha'], ['Alpha!'])['Answer Set EM'] == 0
 for gold, prediction in [('United States', 'USA'), ('93 minutes', '5580 seconds'), ('1', '01'), ('1', 'one')]:
     scores = text_scores([gold], [prediction])
-    assert scores['Answer Set F1'] == scores['Answer Set EM'] == 0
+    assert scores['Answer Set EM'] == 0
 scores = text_scores(['United States'], [{'label': 'Canada', 'canonical_id': 'Q30'}])
-assert scores['Answer Set F1'] == scores['Answer Set EM'] == 0
+assert scores['Answer Set EM'] == 0
 assert text_scores(['United States'], [{'canonical_id': 'Q30'}])['Answer Set EM'] == 0
 
 assets = {
@@ -61,14 +61,14 @@ summary, results = evaluate(submissions, assets)
 result = results[0]
 assert result['Hit@50'] == 1 and result['MRR@50'] == .5
 assert result['Precision'] == result['Recall'] == .5
-assert result['Answer Set F1'] == result['Answer Set EM'] == 1
+assert result['Answer Set EM'] == 1
 assert result['Answer LLM'] is None and summary['metrics']['Answer LLM'] is None
 assert summary['status'] == 'scored' and summary['answer_llm_status'] == 'not_evaluated'
 assert summary['dataset_version'] == '1.0.0'
 assert summary['metrics']['Precision'] == summary['metrics']['Recall'] == 50
-assert summary['evaluator_version'] == 'hero-quality-scorer-v13'
+assert summary['evaluator_version'] == 'hero-quality-scorer-v14'
 assert set(summary['metrics']) == set(summary['supported_metrics']) == {
-    'Precision', 'Recall', 'Hit@50', 'MRR@50', 'Answer Set F1', 'Answer Set EM', 'Answer LLM'}
+    'Precision', 'Recall', 'Hit@50', 'MRR@50', 'Answer Set EM', 'Answer LLM'}
 assert 'pending_answer_pairs' not in summary
 
 noise = ['noise' + str(i) for i in range(50)]
@@ -87,6 +87,27 @@ _, results = evaluate(submissions, assets)
 result = results[0]
 assert result['Precision'] == 1 / 51 and result['Recall'] == .5
 assert result['Hit@50'] == result['MRR@50'] == 0
+
+# Check both sides of a cutoff beyond 100 without trimming the full ranking.
+long_list = [f'item{i}' for i in range(120)] + ['r1', 'r2']
+assets['records'].update({rid: ('kb', {}) for rid in long_list})
+long_rows, errors = validate_submissions([{**row, 'retrieved_record_ids': long_list}], assets)
+assert not errors
+for k in (1, 120, 121, 200):
+    report, [item] = evaluate(long_rows, assets, k)
+    assert report['rank_cutoff'] == k
+    assert set(report['metrics']) == set(report['supported_metrics']) == {
+        'Precision', 'Recall', f'Hit@{k}', f'MRR@{k}', 'Answer Set EM', 'Answer LLM'}
+    assert item['Precision'] == 2 / 122 and item['Recall'] == 1
+    assert item[f'Hit@{k}'] == int(k >= 121)
+    assert item[f'MRR@{k}'] == (1 / 121 if k >= 121 else 0)
+for k in (0, -1, 1.5, True):
+    try:
+        evaluate(long_rows, assets, k)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(k)
 
 macro_assets = deepcopy(assets)
 macro_assets['gold'] = {
@@ -112,7 +133,7 @@ for status in ('failed', 'timeout', 'refused'):
     result = results[0]
     assert result['MRR@50'] == .5 and result['Hit@50'] == 1
     assert result['Precision'] == result['Recall'] == .5
-    assert result['Answer Set F1'] == result['Answer Set EM'] == result['Answer LLM'] == 0
+    assert result['Answer Set EM'] == result['Answer LLM'] == 0
 for submissions in ({}, {'q': {'question_id': 'q', 'answers': []}}):
     current_summary, results = evaluate(submissions, assets)
     assert all(results[0][name] == 0 for name in summary['supported_metrics'] if name != 'Answer LLM')
@@ -156,8 +177,8 @@ submissions, errors = validate_submissions(list(perfect.values()), full_assets)
 assert not errors
 full_summary, results = evaluate(submissions, full_assets)
 assert full_summary['questions'] == 500
-assert full_summary['metrics']['Answer Set F1'] == full_summary['metrics']['Answer Set EM'] == 100
-assert all(result['Answer Set F1'] == result['Answer Set EM'] == 1 for result in results)
+assert full_summary['metrics']['Answer Set EM'] == 100
+assert all(result['Answer Set EM'] == 1 for result in results)
 assert full_summary['metrics']['Answer LLM'] is None
 assert answer_scores('7435', ['5580 seconds'], full_assets)['Answer Set EM'] == 0
 
@@ -182,15 +203,16 @@ traces = [
 ]
 original = deepcopy(traces)
 efficiency = summarize(traces, ['1', '2', '3', '4'])
-assert efficiency['metrics']['LLM Tokens per Question'] == {'input_tokens': 10.0, 'output_tokens': 20 / 3, 'total_tokens': 50 / 3}
+assert efficiency['metrics']['LLM Tokens per Question'] == {'input_tokens': 10.0, 'output_tokens': 20 / 3}
 assert efficiency['metrics']['LLM Calls per Question'] == 4 / 3
 assert efficiency['metrics']['LLM Generation Time per Question'] == 5
 assert efficiency['successful_questions'] == efficiency['failed_questions'] == 2
 assert efficiency['generation_completed_questions'] == 3
 assert all(count == 3 for count in efficiency['complete_question_coverage'].values())
-assert efficiency['efficiency_version'] == 'hero-successful-generation-efficiency-v4'
+assert efficiency['efficiency_version'] == 'hero-successful-generation-efficiency-v5'
 assert efficiency['reporting_scope'] == 'completed_generation_attempts_over_generation_completed_questions'
 assert 'End-to-end Latency' not in efficiency['metrics']
+assert 'total_tokens' not in json.dumps(efficiency)
 assert traces == original
 large_run = [{'question_id': str(i), 'status': 'completed', 'attempts_complete': True,
               'llm_attempts': [attempt('completed', 12, 8, 2.0)]} if i < 400 else
@@ -198,7 +220,7 @@ large_run = [{'question_id': str(i), 'status': 'completed', 'attempts_complete':
 large_summary = summarize(large_run, [str(i) for i in range(500)])
 assert large_summary['total_questions'] == 500 and large_summary['successful_questions'] == 400
 assert large_summary['generation_completed_questions'] == 400
-assert large_summary['metrics']['LLM Tokens per Question']['total_tokens'] == 20
+assert large_summary['metrics']['LLM Tokens per Question'] == {'input_tokens': 12, 'output_tokens': 8}
 assert large_summary['metrics']['LLM Calls per Question'] == 1
 assert large_summary['metrics']['LLM Generation Time per Question'] == 2
 
@@ -212,12 +234,12 @@ assert failed_unknown[0] == original[0]
 unknown_success = deepcopy(traces)
 unknown_success[1]['llm_attempts'][0].update(input_tokens=None, output_tokens=None)
 unknown = summarize(unknown_success, ['1', '2', '3', '4'])
-assert unknown['metrics']['LLM Tokens per Question'] == {'input_tokens': None, 'output_tokens': None, 'total_tokens': None}
+assert unknown['metrics']['LLM Tokens per Question'] == {'input_tokens': None, 'output_tokens': None}
 assert unknown['metrics']['LLM Calls per Question'] == 4 / 3
 assert unknown['metrics']['LLM Generation Time per Question'] == 5
 partial = deepcopy(unknown_success)
 partial[1]['llm_attempts'][0]['total_tokens'] = 5
-assert summarize(partial, ['1', '2', '3', '4'])['metrics']['LLM Tokens per Question']['total_tokens'] == 50 / 3
+assert summarize(partial, ['1', '2', '3', '4'])['metrics'] == unknown['metrics']
 
 unknown_postprocessing_failure = deepcopy(traces)
 unknown_postprocessing_failure[2]['llm_attempts'][0].update(input_tokens=None, output_tokens=None, generation_seconds=None)
@@ -241,7 +263,7 @@ assert all(value is None for value in unknown['metrics']['LLM Tokens per Questio
 assert unknown['metrics']['LLM Calls per Question'] is unknown['metrics']['LLM Generation Time per Question'] is None
 postprocessing_failure = summarize([traces[2]], ['3'])
 assert postprocessing_failure['successful_questions'] == 0 and postprocessing_failure['generation_completed_questions'] == 1
-assert postprocessing_failure['metrics']['LLM Tokens per Question'] == {'input_tokens': 10, 'output_tokens': 5, 'total_tokens': 15}
+assert postprocessing_failure['metrics']['LLM Tokens per Question'] == {'input_tokens': 10, 'output_tokens': 5}
 assert postprocessing_failure['metrics']['LLM Calls per Question'] == 1
 assert postprocessing_failure['metrics']['LLM Generation Time per Question'] == 6
 
@@ -263,4 +285,4 @@ for incomplete in (traces[:2], [{key: value for key, value in traces[0].items() 
     assert all(value is None for value in unknown['metrics']['LLM Tokens per Question'].values())
     assert unknown['metrics']['LLM Calls per Question'] is unknown['metrics']['LLM Generation Time per Question'] is None
 
-print('PASS: full-return macro Precision/Recall, Hit/MRR@50 boundaries, strict answer sets, all 500 QA answers, citations, and successful-generation efficiency.')
+print('PASS: full-return macro Precision/Recall, configurable Hit/MRR cutoffs, strict answer sets, all 500 QA answers, citations, and successful-generation efficiency.')

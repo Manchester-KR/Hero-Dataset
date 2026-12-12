@@ -43,12 +43,24 @@ async def check():
         (directory / 'judge_cache.json').write_text('obsolete invalid cache')
         with patch.object(run, 'load_assets', return_value=assets), patch.object(judge, 'make_generator') as make:
             result = await run.evaluate_predictions(predictions, directory / 'offline')
-            assert result['metrics']['Answer Set F1'] == result['metrics']['Answer Set EM'] == 0
+            assert result['metrics']['Answer Set EM'] == 0
             assert result['metrics']['Precision'] == result['metrics']['Recall'] == 50
             assert result['metrics']['Hit@50'] == result['metrics']['MRR@50'] == 50
             assert set(result['metrics']) == set(score.METRICS)
             assert result['metrics']['Answer LLM'] is None
             assert result['answer_llm_status'] == 'not_evaluated' and result['status'] == 'scored'
+            with patch.object(sys, 'argv', ['run.py', '--predictions', str(predictions),
+                                           '--output-dir', str(directory / 'custom'), '--k', '7']), redirect_stdout(io.StringIO()):
+                assert await run.main_async() == 0
+            custom = json.loads((directory / 'custom/summary.json').read_text())
+            assert custom['metrics']['Hit@7'] == custom['metrics']['MRR@7'] == 50
+            assert json.loads((directory / 'custom/run_manifest.json').read_text())['rank_cutoff'] == 7
+            try:
+                await run.evaluate_predictions(predictions, directory / 'custom', k=8)
+            except ValueError as exc:
+                assert 'rank cutoff' in str(exc)
+            else:
+                raise AssertionError('overwrote another cutoff')
             make.assert_not_called()
         assert not any((directory / 'offline' / name).exists() for name in
                        ['pending_answer_pairs.jsonl', 'judgments.template.json', 'judgments.used.json'])
@@ -85,7 +97,7 @@ async def check():
             result = await run.evaluate_predictions(predictions, directory / 'api', answer_llm=True,
                                                      answer_llm_backend='api', answer_llm_runtime=api_config)
             assert result['metrics']['Answer LLM'] == 100
-            assert result['metrics']['Answer Set F1'] == result['metrics']['Answer Set EM'] == 0
+            assert result['metrics']['Answer Set EM'] == 0
             assert judge_call.call_args.kwargs['backend'] == 'api'
             assert judge_call.call_args.kwargs['runtime_path'] == api_config
             assert judge_call.call_args.kwargs['execute'] is True
@@ -125,7 +137,7 @@ async def check():
              patch.object(judge, 'make_generator', return_value=evidence_judge):
             joint = await run.evaluate_predictions(unsupported_path, directory / 'joint', answer_llm=True)
         assert joint['metrics']['Answer LLM'] == 50 and joint['answer_llm_status'] == 'scored'
-        assert joint['metrics']['Answer Set F1'] == joint['metrics']['Answer Set EM'] == 0
+        assert joint['metrics']['Answer Set EM'] == 0
         assert len(evidence_judge.payloads) == 2 and evidence_judge.closed
         empty_path = directory / 'completed-empty.jsonl'
         empty_path.write_text(json.dumps({'question_id': '9', 'answer_text': '', 'answers': [], 'citations': []}) + '\n')
@@ -143,11 +155,12 @@ async def check():
         final = json.loads((directory / 'metrics/summary.json').read_text())
         assert final['status'] == 'pending_answer_llm' and final['metrics']['Answer Set EM'] == 0
         with patch.object(naive_rag_main, 'load_config', return_value={'generation': {}, 'runtime_config': 'runtime.yml'}), patch.dict(sys.modules, {'naive_rag.runner': SimpleNamespace(run_experiment=AsyncMock(return_value=directory))}), patch.object(run, 'evaluate_run', new_callable=AsyncMock, return_value={'status': 'scored'}) as evaluate_run, redirect_stdout(io.StringIO()):
-            assert await asyncio.to_thread(naive_rag_main.main, ['run', '--method', 'naive_rag', '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]) == 0
+            assert await asyncio.to_thread(naive_rag_main.main, ['run', '--method', 'naive_rag', '--rank-k', '11', '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]) == 0
+            assert evaluate_run.call_args.kwargs['k'] == 11
             assert evaluate_run.call_args.kwargs['answer_llm_backend'] == 'api'
             assert evaluate_run.call_args.kwargs['answer_llm_runtime'] == api_config
             assert evaluate_run.call_args.kwargs['answer_llm'] is True
-        print('PASS: strict F1/EM remain independent; joint Answer LLM rejects a correct answer with unsupported citations; standalone/run/baseline preserve local/API routing.')
+        print('PASS: strict Answer Set EM remains independent; joint Answer LLM rejects a correct answer with unsupported citations; standalone/run/baseline preserve local/API routing.')
 
 
 async def check_generation_trace():
@@ -226,7 +239,7 @@ async def check_generation_trace():
         assert result['complete_question_coverage']['seconds'] == 2
         assert result['metrics']['LLM Calls per Question'] == 1
         assert result['metrics']['LLM Generation Time per Question'] == 1.5
-        assert result['metrics']['LLM Tokens per Question'] == {'input_tokens': 20, 'output_tokens': 5, 'total_tokens': 25}
+        assert result['metrics']['LLM Tokens per Question'] == {'input_tokens': 20, 'output_tokens': 5}
         events = [json.loads(line) for line in (directory / 'logs/attempts.jsonl').read_text().splitlines()]
         def all_keys(value):
             if isinstance(value, dict):
@@ -243,5 +256,17 @@ async def check_generation_trace():
         print('PASS: generation timing excludes retrieval/preparation/logging/retry waits; completed generations survive final parsing failure; failed attempts are excluded; resume skips committed questions.')
 
 
+def check_ranking_depth():
+    from naive_rag.retrieval import retrieve
+    hits = [({'source_record_id': str(i), 'chunk_id': i}, 1.0) for i in range(125)]
+    embedder = SimpleNamespace(encode=lambda *a, **kw: None)
+    index = SimpleNamespace(search=lambda vector: hits)
+    for depth, size in [(10, 10), (120, 120), (None, 125)]:
+        result = retrieve('question', embedder, index, 5, depth)
+        assert len(result['retrieved_record_ids']) == size
+        assert len(result['context_record_ids']) == 5
+
+
+check_ranking_depth()
 asyncio.run(check())
 asyncio.run(check_generation_trace())

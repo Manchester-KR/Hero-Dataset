@@ -1,7 +1,7 @@
-"""Top-K chunks select context; parent@100 remains an independent evaluation rank."""
+"""Top-K chunks select context; the evaluation ranking uses a separate depth."""
 
 
-def retrieve(question, embedder, index, chunk_k):
+def retrieve(question, embedder, index, chunk_k, parent_k=100):
     hits = index.search(embedder.encode([question], query=True))
     selected, ranking, seen = [], [], set()
     for position, (chunk, score) in enumerate(hits):
@@ -10,7 +10,7 @@ def retrieve(question, embedder, index, chunk_k):
             selected.append(rid)
         if rid not in seen:
             seen.add(rid)
-            if len(ranking) < 100:
+            if parent_k is None or len(ranking) < parent_k:
                 ranking.append(rid)
     return {'context_record_ids': selected, 'retrieved_record_ids': ranking,
             'top_chunks': [{'chunk_id': chunk['chunk_id'], 'source_record_id': chunk['source_record_id'], 'score': score}

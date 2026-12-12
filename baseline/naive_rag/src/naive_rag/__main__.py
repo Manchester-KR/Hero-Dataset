@@ -31,10 +31,13 @@ def main(argv=None):
     run.add_argument('--debug', action='store_true')
     run.add_argument('--limit', type=int)
     run.add_argument('--resume', action='store_true')
+    run.add_argument('--rank-k', type=int, default=50, help='Rank cutoff for Hit and MRR')
     run.add_argument('--skip-judge', action='store_true', help='Defer only the Answer LLM metric')
     run.add_argument('--answer-llm-backend', choices=['local', 'api'], default='local')
     run.add_argument('--answer-llm-config', type=Path, help='Local runtime YAML or API judge JSON')
     args = parser.parse_args(argv)
+    if args.command == 'run' and args.rank_k < 1:
+        parser.error('--rank-k must be a positive integer')
     if args.command == 'run' and args.answer_llm_backend == 'api' and args.answer_llm_config is None:
         parser.error('--answer-llm-config is required for the API judge')
     try:
@@ -57,7 +60,7 @@ def main(argv=None):
                                                      args.debug, args.limit, args.resume)
                     sys.path.insert(0, str(PROJECT_ROOT / 'evaluation'))
                     from run import evaluate_run
-                    metrics = await evaluate_run(directory, answer_llm=not args.skip_judge,
+                    metrics = await evaluate_run(directory, k=args.rank_k, answer_llm=not args.skip_judge,
                                                  answer_llm_backend=args.answer_llm_backend,
                                                  answer_llm_runtime=args.answer_llm_config or config['runtime_config'])
                     return {'run_dir': str(directory), 'evaluation': metrics}

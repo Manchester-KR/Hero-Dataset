@@ -56,7 +56,7 @@ def check_reader():
     with patch.object(reader, 'perf_counter', side_effect=[10.0, 12.0, 12.25]):
         text, info = generator.generate('Which?', [SimpleNamespace(title='Title', text='Text')] * 2)
     assert text == 'value'
-    assert (info['input_tokens'], info['output_tokens'], info['total_tokens'], info['calls']) == (6, 3, 9, 1)
+    assert (info['input_tokens'], info['output_tokens'], info['calls']) == (6, 3, 1)
     assert (info['model_compute_seconds'], info['detokenization_seconds'], info['generation_seconds']) == (2.0, .25, 2.25)
     assert (info['encoded_evidence_count'], info['truncated_evidence_count']) == (2, 1)
 
@@ -69,7 +69,7 @@ def check_runs():
             pass
 
         def retrieve(self, question, k):
-            return [(self.evidences[0], 1.0)]
+            return [(e, 1.0) for e in self.evidences[:k]]
 
         def units(self, evidences):
             return iter(())
@@ -82,7 +82,7 @@ def check_runs():
 
         def generate(self, question, evidences):
             self.__class__.calls += 1
-            return 'value', {'input_tokens': 12, 'output_tokens': 3, 'total_tokens': 15,
+            return 'value', {'input_tokens': 12, 'output_tokens': 3,
                              'calls': 1, 'generation_seconds': .25}
 
     stubs = {'retrieval': SimpleNamespace(BM25Retriever=Retriever),
@@ -110,7 +110,7 @@ def check_runs():
         assert manifest['config']['paths']['data_root'] == str(directory)
         assert len(read_jsonl(args.run_dir / 'trace.jsonl')) == Generator.calls == 500
         assert efficiency['generation_completed_questions'] == 500
-        assert efficiency['metrics'] == {'LLM Tokens per Question': {'input_tokens': 12, 'output_tokens': 3, 'total_tokens': 15},
+        assert efficiency['metrics'] == {'LLM Tokens per Question': {'input_tokens': 12, 'output_tokens': 3},
                                           'LLM Calls per Question': 1, 'LLM Generation Time per Question': .25}
         assets = {'samples': questions, 'records': {'table': ('table', {'rows': []})},
                   'context': {'gold_version': 'fixture'}, 'citation_maps': {qid: {} for qid in questions},
@@ -121,13 +121,20 @@ def check_runs():
         with patch.object(evaluation, 'load_assets', return_value=assets), \
              patch('answer_llm.evaluate_answer_llm', AsyncMock(return_value=llm)):
             quality = asyncio.run(evaluation.evaluate_run(args.run_dir))
+            alternate = asyncio.run(evaluation.evaluate_run(args.run_dir, k=150))
+            assert alternate['metrics']['Hit@150'] == 100
+            assert (args.run_dir / 'metrics_k150/summary.json').exists()
+            assert (args.run_dir / 'metrics/summary.json').exists()
         assert quality['received_questions'] == 500 and quality['metrics']['Answer Set EM'] == 100
         assert json.loads((args.run_dir / 'efficiency.json').read_text()) == efficiency
 
+        args.k = 125
+        Retriever.evidences = [SimpleNamespace(record_id=str(i), unit_id=str(i)) for i in range(125)]
         args.run_dir, args.question_id, args.retrieval_only = directory / 'retrieval-only', ['0'], True
         with patch.dict(sys.modules, stubs), patch.object(baseline, 'arguments', return_value=args):
             baseline.main()
         assert Generator.calls == 500
+        assert len(read_jsonl(args.run_dir / 'predictions.jsonl')[0]['retrieved_record_ids']) == 125
         trace = read_jsonl(args.run_dir / 'trace.jsonl')
         assert len(trace) == 1 and trace[0]['llm_attempts'] == []
         assert asyncio.run(evaluation.evaluate_run(args.run_dir))['status'] == 'debug_only'

@@ -5,16 +5,16 @@ import json
 import sys
 from pathlib import Path
 
-from score import (DEFAULT_DATA, load_assets, read_jsonl, validate_submissions,
+from score import (DEFAULT_DATA, DEFAULT_K, add_rank_argument, load_assets, read_jsonl, validate_submissions,
                    evaluate, write_json, write_jsonl)
 from summarize import summarize
 
 
 async def evaluate_predictions(predictions, output_dir, data_dir=DEFAULT_DATA, run_dir=None,
-                               answer_llm=False, answer_llm_runtime=None, answer_llm_backend='local'):
+                               answer_llm=False, answer_llm_runtime=None, answer_llm_backend='local', k=DEFAULT_K):
     output_dir = Path(output_dir)
     assets = load_assets(data_dir)
-    binding = {**assets['context'], 'predictions': str(Path(predictions).resolve())}
+    binding = {**assets['context'], 'rank_cutoff': k, 'predictions': str(Path(predictions).resolve())}
     evaluation_manifest = output_dir / 'run_manifest.json'
     if output_dir.exists() and any(output_dir.iterdir()):
         try:
@@ -22,7 +22,7 @@ async def evaluate_predictions(predictions, output_dir, data_dir=DEFAULT_DATA, r
         except (OSError, ValueError) as exc:
             raise ValueError('output directory is nonempty and has no valid evaluation manifest; choose a new directory') from exc
         if not isinstance(previous, dict) or any(previous.get(key) != value for key, value in binding.items()):
-            raise ValueError('output directory belongs to different predictions, data, or evaluator; choose a new directory')
+            raise ValueError('output directory belongs to different predictions, data, evaluator, or rank cutoff; choose a new directory')
     output_dir.mkdir(parents=True, exist_ok=True)
     if not evaluation_manifest.exists():
         write_json(evaluation_manifest, binding)
@@ -38,7 +38,7 @@ async def evaluate_predictions(predictions, output_dir, data_dir=DEFAULT_DATA, r
         write_json(output_dir / 'validation_errors.json', errors)
         raise ValueError('invalid prediction file; see validation_errors.json')
     (output_dir / 'validation_errors.json').unlink(missing_ok=True)
-    summary, results = evaluate(submissions, assets)
+    summary, results = evaluate(submissions, assets, k)
     from answer_llm import evaluate_answer_llm
     llm = await evaluate_answer_llm(submissions, assets, output_dir, runtime_path=answer_llm_runtime,
                                     cache_path=output_dir.parent / 'answer_llm_cache.json',
@@ -60,7 +60,7 @@ async def evaluate_predictions(predictions, output_dir, data_dir=DEFAULT_DATA, r
     return summary
 
 
-async def evaluate_run(run_dir, answer_llm=False, answer_llm_runtime=None, answer_llm_backend='local'):
+async def evaluate_run(run_dir, answer_llm=False, answer_llm_runtime=None, answer_llm_backend='local', k=DEFAULT_K):
     run_dir = Path(run_dir)
     manifest = json.loads((run_dir / 'run_manifest.json').read_text())
     if len(manifest['question_order']) < 500:
@@ -68,10 +68,11 @@ async def evaluate_run(run_dir, answer_llm=False, answer_llm_runtime=None, answe
         efficiency['scope'] = 'debug'
         write_json(run_dir / 'efficiency.json', efficiency)
         return {'status': 'debug_only', 'questions': len(manifest['question_order']), 'quality': 'full-500 scoring skipped'}
-    return await evaluate_predictions(run_dir / 'predictions.jsonl', run_dir / 'metrics',
+    directory = 'metrics' if k == DEFAULT_K else f'metrics_k{k}'
+    return await evaluate_predictions(run_dir / 'predictions.jsonl', run_dir / directory,
                                       manifest['config']['paths']['data_root'], run_dir=run_dir,
                                       answer_llm=answer_llm, answer_llm_runtime=answer_llm_runtime,
-                                      answer_llm_backend=answer_llm_backend)
+                                      answer_llm_backend=answer_llm_backend, k=k)
 
 
 async def main_async():
@@ -83,10 +84,13 @@ async def main_async():
     parser.add_argument('--answer-llm', action='store_true', help='Judge complete answers and their cited evidence jointly')
     parser.add_argument('--answer-llm-backend', choices=['local', 'api'], default='local')
     parser.add_argument('--answer-llm-config', type=Path, help='Local runtime YAML, or API judge JSON when backend=api')
+    add_rank_argument(parser)
     args = parser.parse_args()
+    if args.k < 1:
+        parser.error('rank cutoff K must be a positive integer')
     if args.answer_llm_backend == 'api' and args.answer_llm_config is None:
         parser.error('--answer-llm-config is required for the API judge')
-    options = {'answer_llm': args.answer_llm, 'answer_llm_runtime': args.answer_llm_config,
+    options = {'k': args.k, 'answer_llm': args.answer_llm, 'answer_llm_runtime': args.answer_llm_config,
                'answer_llm_backend': args.answer_llm_backend}
     if args.run_dir:
         result = await evaluate_run(args.run_dir, **options)

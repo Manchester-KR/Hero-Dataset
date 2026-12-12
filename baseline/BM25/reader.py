@@ -91,7 +91,6 @@ class FiDReader:
             'truncated_evidence_count': truncated_count,
             'input_tokens': input_tokens,
             'output_tokens': output_tokens,
-            'total_tokens': input_tokens + output_tokens,
             'calls': 1,
             'model_compute_seconds': model_compute_seconds,
             'detokenization_seconds': detokenization_seconds,

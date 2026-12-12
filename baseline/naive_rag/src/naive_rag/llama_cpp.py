@@ -162,7 +162,7 @@ class LlamaCppGenerator:
                 token = torch.multinomial(scores.softmax(dim=-1),1).item()
                 generated.append(token)
                 seen.add(token)
-                self.last_usage.update(output_tokens=len(generated),total_tokens=len(ids)+len(generated),
+                self.last_usage.update(output_tokens=len(generated),
                                        cached_input_tokens=0,observed_output_tokens=len(generated))
                 error = budget.after_token(token,len(generated)) if budget else None
                 if error:

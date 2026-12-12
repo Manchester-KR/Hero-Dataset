@@ -17,9 +17,22 @@ DEFAULT_DATA = ROOT / 'Data'
 DATASET_VERSION = '1.0.0'
 DATA_FORMAT_VERSION = '1.0.0'
 GOLD_VERSION = 'human-curated-final500-2026-11-25-atomic-kg-v1.0.0'
-VERSION = 'hero-quality-scorer-v13'
-METRICS = ('MRR@50', 'Hit@50', 'Precision', 'Recall',
-           'Answer Set F1', 'Answer Set EM', 'Answer LLM')
+VERSION = 'hero-quality-scorer-v14'
+DEFAULT_K = 50
+
+
+def metric_names(k):
+    if type(k) is not int or k < 1:
+        raise ValueError('rank cutoff K must be a positive integer')
+    return (f'MRR@{k}', f'Hit@{k}', 'Precision', 'Recall', 'Answer Set EM', 'Answer LLM')
+
+
+def add_rank_argument(parser):
+    parser.add_argument('--k', '--rank-k', type=int, default=DEFAULT_K,
+                        help='Positive rank cutoff for Hit and MRR only (default: 50)')
+
+
+METRICS = metric_names(DEFAULT_K)
 UNAVAILABLE_METRICS = dict.fromkeys(
     ('Sufficiency@5', 'Sufficiency@10', 'Grounded EM'),
     'Not reported: the public gold references do not specify sufficient AND/OR proof combinations.')
@@ -230,8 +243,8 @@ def validate_submissions(rows, assets):
             if 'answer_text' in row and not isinstance(row['answer_text'], str):
                 raise ValueError('answer_text must be a string')
             ranking = row.get('retrieved_record_ids', [])
-            if not isinstance(ranking, list) or len(ranking) > 100:
-                raise ValueError('retrieved_record_ids must be a list of at most 100 IDs')
+            if not isinstance(ranking, list):
+                raise ValueError('retrieved_record_ids must be a list of IDs')
             if any(not isinstance(r, str) or r not in assets['records'] for r in ranking):
                 raise ValueError('ranking contains an unknown source_record_id')
             if len(set(ranking)) != len(ranking):
@@ -268,27 +281,26 @@ def answer_scores(qid, answers, assets):
     predicted = {normalize_text(answer_text(answer)) for answer in answers} - {''}
     gold = {normalize_text(item['label']) for item in assets['gold'][qid]['answer_items']} - {''}
     matches = predicted & gold
-    n, g, m = len(predicted), len(gold), len(matches)
-    return {'Answer Set F1': 2 * m / (n + g) if n + g else 1,
-            'Answer Set EM': int(predicted == gold), 'matches': sorted(matches),
-            'prediction_count': n, 'gold_count': g}
+    return {'Answer Set EM': int(predicted == gold), 'matches': sorted(matches),
+            'prediction_count': len(predicted), 'gold_count': len(gold)}
 
 
-def evaluate(submissions, assets):
+def evaluate(submissions, assets, k=DEFAULT_K):
+    names = metric_names(k)
     results = []
     for qid, gold in assets['gold'].items():
         row = submissions.get(qid)
         status = row.get('status', 'completed') if row is not None else 'missing'
-        result = {'question_id': qid, 'status': status, **{metric: 0 for metric in METRICS}}
+        result = {'question_id': qid, 'status': status, **{metric: 0 for metric in names}}
         ranking = row.get('retrieved_record_ids', []) if row is not None else []
         positives = set(gold['relevant_record_ids'])
         retrieved = set(ranking)
         hits = len(retrieved & positives)
         result['Precision'] = hits / len(retrieved) if retrieved else 0
         result['Recall'] = hits / len(positives)
-        result['Hit@50'] = int(bool(set(ranking[:50]) & positives))
-        result['MRR@50'] = next((1 / i for i, rid in enumerate(ranking[:50], start=1)
-                                if rid in positives), 0)
+        first = next((i for i, rid in enumerate(ranking[:k], 1) if rid in positives), None)
+        result[f'Hit@{k}'] = int(first is not None)
+        result[f'MRR@{k}'] = 1 / first if first else 0
         if status == 'completed':
             result['Answer LLM'] = None
             result.update(answer_scores(qid, row.get('answers', []), assets))
@@ -297,7 +309,7 @@ def evaluate(submissions, assets):
             result['unconfirmed_citation_keys'] = sorted(selected_keys - set(assets['citation_maps'][qid]))
         results.append(result)
     metrics = {}
-    for name in METRICS:
+    for name in names:
         values = [row[name] for row in results]
         metrics[name] = None if any(value is None for value in values) else 100 * sum(values) / len(results)
     summary = {'status': 'scored', 'questions': len(results),
@@ -306,11 +318,11 @@ def evaluate(submissions, assets):
                'missing_questions': sum(row['status'] == 'missing' for row in results),
                'unsuccessful_questions': sum(row['status'] in {'failed', 'timeout', 'refused'} for row in results),
                'unit': 'percent', 'metrics': metrics,
-               'supported_metrics': list(METRICS), 'unavailable_metrics': UNAVAILABLE_METRICS,
+               'rank_cutoff': k, 'supported_metrics': list(names), 'unavailable_metrics': UNAVAILABLE_METRICS,
                'dataset_version': DATASET_VERSION,
                'gold_version': assets['context']['gold_version'], 'evaluator_version': VERSION,
                'scope': 'Fixed confirmed gold; unregistered valid evidence requires versioned review.',
-               'efficiency': 'Not computed here; record actual baseline request and wall-clock logs separately.'}
+               'efficiency': 'Not computed here; use summarize.py with baseline generation traces.'}
     return summary, results
 
 
@@ -319,7 +331,10 @@ def main():
     parser.add_argument('--predictions', type=Path, required=True)
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--data-dir', type=Path, default=DEFAULT_DATA)
+    add_rank_argument(parser)
     args = parser.parse_args()
+    if args.k < 1:
+        parser.error('rank cutoff K must be a positive integer')
     if args.output_dir.exists() and any(args.output_dir.iterdir()):
         parser.error('output directory is nonempty; use a new directory to preserve previous runs')
     try:
@@ -331,9 +346,9 @@ def main():
             write_json(args.output_dir / 'validation_errors.json', errors)
             print('Submission rejected; see validation_errors.json. No ranks were changed.', file=sys.stderr)
             return 2
-        summary, results = evaluate(submissions, assets)
+        summary, results = evaluate(submissions, assets, args.k)
         write_json(args.output_dir / 'run_manifest.json', {**assets['context'],
-                   'predictions': str(args.predictions.resolve())})
+                   'rank_cutoff': args.k, 'predictions': str(args.predictions.resolve())})
         write_json(args.output_dir / 'summary.json', summary)
         write_jsonl(args.output_dir / 'per_question.jsonl', results)
         print(json.dumps(summary, ensure_ascii=False, indent=2))

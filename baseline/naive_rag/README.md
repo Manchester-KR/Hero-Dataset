@@ -114,7 +114,7 @@ BGE Large uses CLS pooling, float32 computation and vectors, L2 normalization, a
 
 Faiss `IndexFlatIP` searches one logical dense index combining all three source types. GPU segments are searched exhaustively and their results merged. Equal-score ordering follows the backend result order.
 
-The experiment's **K is the number of chunks used to select generator evidence**, with supported values `5, 10, 20, 30, 40, 50, 60, 70, 80, 100`. Selected chunks restore their complete parent records, deduplicated in first-hit order, with no backfill. Retrieval evaluation independently retains up to 100 unique sources ranked by their highest chunk score. Additional evaluation candidates do not enter the generator context. Precision and Recall use the complete returned ranking as a set; only Hit and MRR apply the evaluator's cutoff.
+The experiment's **K is the number of chunks used to select generator evidence**, with supported values `5, 10, 20, 30, 40, 50, 60, 70, 80, 100`. Selected chunks restore their complete parent records, deduplicated in first-hit order, with no backfill. The returned ranking orders distinct sources by their highest chunk score. Set `retrieval.evaluation_parent_k` in the experiment YAML to any positive depth (default 100) or `null` for all sources. Additional evaluation candidates do not enter the generator context. Precision and Recall use the complete returned ranking as a set; only Hit and MRR apply the evaluator's cutoff. Set it with `--rank-k` on the run command or `--k` on `scripts/evaluate.sh` (default 50).
 
 ## Generator settings
 
@@ -159,9 +159,9 @@ Pass `--backend openai_api` and set the environment variable named by `generatio
 | `logs/attempts.jsonl` | Durable request and question journal |
 | `predictions.jsonl` | Answers, citations, status, and retrieved source ranking |
 | `trace.jsonl` | Visible evidence and generation attempts with usage and timing |
-| `efficiency.json` | Per-question token, call, and generation-time means |
-| `metrics/` | Quality summary and per-question scores |
+| `efficiency.json` | Mean input tokens, output tokens, calls, and generation seconds per question |
+| `metrics/` (K=50) or `metrics_kK/` (e.g. `metrics_k10/`) | Quality summary and per-question scores |
 
 Each generation attempt has a 600-second deadline. The local adapter stops and closes the worker on timeout before retrying. Retryable transport failures, server errors, and timeouts allow three additional attempts, with a 5-second delay. Invalid final JSON, truncation, or invalid citations fail without repair calls.
 
-For resume, rerun the original command with `--resume` and the same configuration, prompt assets, index, seed, and question order. Committed terminal questions, including failures, are skipped. Completed model generations remain in efficiency accounting even if subsequent answer parsing fails. The [evaluation guide](../../evaluation/README.md#efficiency) defines token and timing accounting for both baselines.
+For resume, rerun the original command with `--resume` and the same configuration, prompt assets, index, seed, and question order. Committed terminal questions, including failures, are skipped. Completed model generations remain in efficiency accounting even if subsequent answer parsing fails. The [evaluation guide](../../evaluation/README.md#efficiency) defines token, call, and timing accounting for both baselines.

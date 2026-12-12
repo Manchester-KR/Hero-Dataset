@@ -108,7 +108,7 @@ class GenerationError(Exception):
 
 
 def unknown_usage(input_tokens=None):
-    return {'input_tokens': input_tokens, 'output_tokens': None, 'total_tokens': None,
+    return {'input_tokens': input_tokens, 'output_tokens': None,
             'reasoning_tokens': None, 'cached_input_tokens': None}
 
 
@@ -215,7 +215,6 @@ class OpenAIGenerator:
             body = response.json()
             raw = body.get('usage') or {}
             usage = {'input_tokens': raw.get('input_tokens'), 'output_tokens': raw.get('output_tokens'),
-                     'total_tokens': raw.get('total_tokens'),
                      'reasoning_tokens': (raw.get('output_tokens_details') or {}).get('reasoning_tokens'),
                      'cached_input_tokens': (raw.get('input_tokens_details') or {}).get('cached_tokens')}
             self.last_usage = usage

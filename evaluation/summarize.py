@@ -8,7 +8,7 @@ from pathlib import Path
 def summarize(traces, expected_ids):
     rows = {row['question_id']: row for row in traces}
     expected_ids = list(expected_ids)
-    sums = {'input_tokens': 0, 'output_tokens': 0, 'total_tokens': 0, 'calls': 0, 'seconds': 0.0}
+    sums = {'input_tokens': 0, 'output_tokens': 0, 'calls': 0, 'seconds': 0.0}
     coverage = dict.fromkeys(sums, 0)
     successful = failed = generation_completed = missing = unknown = 0
 
@@ -39,14 +39,8 @@ def summarize(traces, expected_ids):
         sums['calls'] += sum(known_calls)
         if complete and len(known_calls) == len(calls):
             coverage['calls'] += 1
-        for key in ('input_tokens', 'output_tokens', 'total_tokens'):
-            values = []
-            for attempt in attempts:
-                value = attempt.get(key)
-                if key == 'total_tokens':
-                    i, o = attempt.get('input_tokens'), attempt.get('output_tokens')
-                    value = i + o if token_count(i) and token_count(o) else value
-                values.append(value)
+        for key in ('input_tokens', 'output_tokens'):
+            values = [attempt.get(key) for attempt in attempts]
             known = [value for value in values if token_count(value)]
             sums[key] += sum(known)
             if complete and len(known) == len(values):
@@ -61,13 +55,13 @@ def summarize(traces, expected_ids):
     def mean(key):
         return sums[key] / generation_completed if generation_completed and not missing and not unknown and coverage[key] == generation_completed else None
 
-    return {'efficiency_version': 'hero-successful-generation-efficiency-v4',
+    return {'efficiency_version': 'hero-successful-generation-efficiency-v5',
             'reporting_scope': 'completed_generation_attempts_over_generation_completed_questions',
             'questions': len(expected_ids), 'total_questions': len(expected_ids), 'trace_questions': len(rows),
             'successful_questions': successful, 'failed_questions': failed,
             'generation_completed_questions': generation_completed,
             'missing_trace_questions': missing, 'unknown_status_questions': unknown,
-            'metrics': {'LLM Tokens per Question': {key: mean(key) for key in ('input_tokens', 'output_tokens', 'total_tokens')},
+            'metrics': {'LLM Tokens per Question': {key: mean(key) for key in ('input_tokens', 'output_tokens')},
                         'LLM Calls per Question': mean('calls'), 'LLM Generation Time per Question': mean('seconds')},
             'latency_unit': 'seconds', 'known_subtotals': sums, 'complete_question_coverage': coverage,
             'retry_wait_excluded': True, 'failed_attempts_excluded': True, 'judge_excluded': True}

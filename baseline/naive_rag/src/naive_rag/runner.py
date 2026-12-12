@@ -101,7 +101,8 @@ async def run_questions(config, questions, directory, journal, documents, embedd
             journal.append({'event': 'question_started', 'question_id': qid})
         try:
             if not ready:
-                retrieval = retrieve(question, embedder, index, config['retrieval']['chunk_k'])
+                retrieval = retrieve(question, embedder, index, config['retrieval']['chunk_k'],
+                                     config['retrieval'].get('evaluation_parent_k', 100))
                 journal.append({'event': 'ready', 'question_id': qid, 'retrieval': retrieval})
             evidence, labels = build_context(retrieval['context_record_ids'], documents)
             messages = build_messages(question, evidence, prompt_dir=config['prompt_dir'], prompt_files=config.get('prompt_files'))
@@ -153,7 +154,7 @@ async def run_questions(config, questions, directory, journal, documents, embedd
                                    retryable=False, final_response_text='')
                 attempt['usage_complete'] = attempt['input_tokens'] is not None and attempt['output_tokens'] is not None
                 attempt['usage_source'] = 'engine_token_ids' if attempt['seed_applied'] else 'provider_usage'
-                attempt['raw_usage'] = {key: attempt.get(key) for key in ('input_tokens', 'output_tokens', 'total_tokens', 'reasoning_tokens', 'cached_input_tokens', 'observed_output_tokens')}
+                attempt['raw_usage'] = {key: attempt.get(key) for key in ('input_tokens', 'output_tokens', 'reasoning_tokens', 'cached_input_tokens', 'observed_output_tokens')}
                 journal.append({'event': 'attempt_finished', 'question_id': qid, 'attempt': attempt})
                 attempts.append(attempt)
         except (ValueError, KeyError, TypeError) as exc:
