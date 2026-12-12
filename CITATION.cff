@@ -8,7 +8,8 @@ authors:
     given-names: "Beiyu"
     affiliation: "University of Manchester"
 repository-code: "https://github.com/Manchester-KR/Hero-Dataset"
-url: "https://github.com/Manchester-KR/Hero-Dataset/tree/v1.1.0"
+url: "https://zenodo.org/records/25135970"
+doi: "10.5281/zenodo.25135970"
 date-released: "2026-12-12"
 # License covers contributed dataset material; upstream corpus licenses remain.
 # See Data/LICENSE.md for upstream attribution and license distinctions.

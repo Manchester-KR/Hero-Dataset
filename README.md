@@ -2,7 +2,7 @@
 
 Hero Dataset is a question-answering benchmark over knowledge graphs, tables, and infoboxes. The v1.1.0 release contains 500 human-confirmed questions, 665 answer items, and 2,291 golden evidence uses over 190,356 source records.
 
-[v1.1.0](Data/README.md#download-and-installation) adds `source_split` to each question, recording its original CompMix-IR split (272 train, 82 dev, 146 test). The benchmark remains a single evaluation set. Existing v1.0.0 users only need to replace `qa_pairs.jsonl`. The annotations and corpus are unchanged from [v1.0.0 on Zenodo](https://doi.org/10.5281/zenodo.24781138).
+[Hero Dataset v1.1.0 on Zenodo](https://zenodo.org/records/25135970) (DOI [10.5281/zenodo.25135970](https://doi.org/10.5281/zenodo.25135970)) adds `source_split` to each question, recording its original CompMix-IR split (272 train, 82 dev, 146 test). The benchmark remains a single evaluation set. Existing v1.0.0 users only need to replace `qa_pairs.jsonl`. The annotations and corpus are unchanged from [v1.0.0 on Zenodo](https://doi.org/10.5281/zenodo.24781138).
 
 ## Download the dataset
 

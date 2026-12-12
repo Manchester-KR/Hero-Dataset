@@ -1,12 +1,12 @@
 # Hero Dataset data
 
-**Hero Dataset v1.1.0** adds the original CompMix-IR split to each of the 500 questions. Questions, answers, evidence references, annotations, and corpus records are unchanged from [v1.0.0](https://doi.org/10.5281/zenodo.24781138). The dataset contains 245 movie questions, 255 TV series questions, 665 answer items, and 2,291 golden evidence uses.
+**[Hero Dataset v1.1.0](https://doi.org/10.5281/zenodo.25135970)** adds the original CompMix-IR split to each of the 500 questions. Questions, answers, evidence references, annotations, and corpus records are unchanged from [v1.0.0](https://doi.org/10.5281/zenodo.24781138). The dataset contains 245 movie questions, 255 TV series questions, 665 answer items, and 2,291 golden evidence uses.
 
 The dataset and on-disk schema version is `1.1.0`. KG identity uses `canonical-v1`. Future compatible corrections will use `1.1.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
 
 ## Download and installation
 
-For a fresh installation, use the updated QA file from this tag and the two unchanged archives from Zenodo. If v1.0.0 is already installed, run only the following command from the v1.1.0 repository root.
+All three archives are available on [Zenodo](https://zenodo.org/records/25135970). If v1.0.0 is already installed, run only the following command from the v1.1.0 repository root.
 
 ```bash
 gzip -dc Data/releases/v1.1.0/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
@@ -16,19 +16,19 @@ Use a fresh evaluation output directory after upgrading because the QA file fing
 
 | Download | Local destination |
 | --- | --- |
-| [qa_pairs.jsonl.gz](releases/v1.1.0/qa_pairs.jsonl.gz) | Decompress to `Data/qa_pairs.jsonl` |
-| [evidence_annotations.jsonl.gz](https://zenodo.org/records/24781138/files/evidence_annotations.jsonl.gz?download=1) | Decompress to `Data/evidence_annotations.jsonl` |
-| [data_repository.tar.gz](https://zenodo.org/records/24781138/files/data_repository.tar.gz?download=1) | Extract into `Data/` |
+| [qa_pairs.jsonl.gz](https://zenodo.org/records/25135970/files/qa_pairs.jsonl.gz?download=1) | Decompress to `Data/qa_pairs.jsonl` |
+| [evidence_annotations.jsonl.gz](https://zenodo.org/records/25135970/files/evidence_annotations.jsonl.gz?download=1) | Decompress to `Data/evidence_annotations.jsonl` |
+| [data_repository.tar.gz](https://zenodo.org/records/25135970/files/data_repository.tar.gz?download=1) | Extract into `Data/` |
 
 From the repository root, download and extract the files:
 
 ```bash
 mkdir -p Data outputs/downloads/v1.1.0
-cp Data/releases/v1.1.0/qa_pairs.jsonl.gz outputs/downloads/v1.1.0/
+curl --fail --location --output outputs/downloads/v1.1.0/qa_pairs.jsonl.gz 'https://zenodo.org/records/25135970/files/qa_pairs.jsonl.gz?download=1'
 curl --fail --location --output outputs/downloads/v1.1.0/evidence_annotations.jsonl.gz \
-  'https://zenodo.org/records/24781138/files/evidence_annotations.jsonl.gz?download=1'
+  'https://zenodo.org/records/25135970/files/evidence_annotations.jsonl.gz?download=1'
 curl --fail --location --output outputs/downloads/v1.1.0/data_repository.tar.gz \
-  'https://zenodo.org/records/24781138/files/data_repository.tar.gz?download=1'
+  'https://zenodo.org/records/25135970/files/data_repository.tar.gz?download=1'
 (cd outputs/downloads/v1.1.0 && sha256sum -c ../../../Data/releases/v1.1.0/SHA256SUMS)
 gzip -dc outputs/downloads/v1.1.0/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
 gzip -dc outputs/downloads/v1.1.0/evidence_annotations.jsonl.gz > Data/evidence_annotations.jsonl
