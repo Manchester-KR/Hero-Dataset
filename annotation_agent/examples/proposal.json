@@ -1,0 +1,30 @@
+{
+  "question_id": "1",
+  "question": "Who directed the film Copper Orchard (2031)?",
+  "answers": ["Alex Vale"],
+  "decision": "retain",
+  "reason_code": "valid",
+  "reason": "Three independent sources identify the same director for the film and year.",
+  "evidence": [
+    {"ref": "kb-record:1#target=0", "support": "The director statement names Alex Vale."},
+    {"ref": "table:1#row=0", "support": "The 2031 festival row credits Alex Vale as director."},
+    {"ref": "info:1#field=Directed%20by&occurrence=0", "support": "The film’s Directed by field names Alex Vale."}
+  ],
+  "proof_branches": [{
+    "answer_indices": [0],
+    "steps": [{
+      "step_id": "director",
+      "fact": "Alex Vale directed Copper Orchard (2031).",
+      "or_options": [
+        ["kb-record:1#target=0"],
+        ["table:1#row=0"],
+        ["info:1#field=Directed%20by&occurrence=0"]
+      ]
+    }]
+  }],
+  "search_review": [
+    {"source":"kb","summary":"Checked the director statement.","conflict_found":false},
+    {"source":"table","summary":"Matched film and year in the festival listings.","conflict_found":false},
+    {"source":"info","summary":"Checked the director field on the film page.","conflict_found":false}
+  ]
+}

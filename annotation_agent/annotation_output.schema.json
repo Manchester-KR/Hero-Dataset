@@ -1,0 +1,151 @@
+{
+  "type": "object",
+  "properties": {
+    "question_id": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string",
+      "description": "retain: complete supported result; review: unresolved evidence gaps; discard: confirmed irreconcilable evidence conflict.",
+      "enum": [
+        "retain",
+        "review",
+        "discard"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "enum": [
+        "valid",
+        "insufficient_evidence",
+        "evidence_conflict"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "question": {
+      "type": "string",
+      "description": "Copy the input question exactly."
+    },
+    "answers": {
+      "type": "array",
+      "description": "Evidence-supported final answer texts. Deduplicate people, works, and other subjects by meaning and subject. For genre and theme answers, preserve distinct supported labels without merging or splitting them; remove exact duplicate labels. Entity records and IDs are not required.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "support": {
+            "type": "string",
+            "description": "Explain the supported fact, required context, and role in the proof or confirmed conflict."
+          }
+        },
+        "required": [
+          "ref",
+          "support"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "proof_branches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "answer_indices": {
+            "type": "array",
+            "description": "Zero-based indices into the answers text list, jointly established by this entire branch. Empty only for an incomplete branch on review/discard samples.",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step_id": {
+                  "type": "string"
+                },
+                "fact": {
+                  "type": "string",
+                  "description": "The fact or condition established by this step. The branch jointly meets all question requirements; each OR option only needs to establish this step's fact."
+                },
+                "or_options": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "required": [
+                "step_id",
+                "fact",
+                "or_options"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "answer_indices",
+          "steps"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "search_review": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "kb",
+              "table",
+              "info"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "conflict_found": {
+            "type": "boolean",
+            "description": "Whether this source type participates in the confirmed evidence conflict."
+          }
+        },
+        "required": [
+          "source",
+          "summary",
+          "conflict_found"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "question_id",
+    "decision",
+    "reason_code",
+    "reason",
+    "question",
+    "answers",
+    "evidence",
+    "proof_branches",
+    "search_review"
+  ],
+  "additionalProperties": false
+}
