@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "findings",
+    "search_review"
+  ],
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref",
+          "kind",
+          "fact",
+          "support"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "joint",
+              "useful_partial",
+              "uncertain"
+            ]
+          },
+          "fact": {
+            "type": "string"
+          },
+          "support": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "search_review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kb",
+        "table",
+        "info"
+      ],
+      "properties": {
+        "kb": {
+          "type": "string"
+        },
+        "table": {
+          "type": "string"
+        },
+        "info": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

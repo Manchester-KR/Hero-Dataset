@@ -53,3 +53,46 @@ The original annotation searched the Base Corpus $D_0$. The published Data Corpu
 ## Human handoff
 
 Open `runs/<run>/completed/<id>.json` and inspect the question, answer set, proof steps and hydrated evidence. For each step, check the entity, qualifiers, row headers or infobox section. Mark each evidence link as supporting or unsupported in that specific context. Check for missing answers and resolve disputed cases before accepting Golden Evidence. The private review interface, historical traces, data exports and distractor selection pipeline are outside this example.
+
+## Evidence screening with Codex
+
+Each invocation searches exactly one corpus directory. Supply kg.jsonl,
+tables.jsonl and infoboxes.jsonl in that directory. These are source formats
+within one corpus. Prepare any combined corpus externally before invoking
+the screener. Repeating --corpus is an error. Use separate output directories
+and indexes for separate scopes.
+
+From annotation_agent, export each desired scope independently from the
+downloaded HERO release. Skip the export for a ready-to-use corpus.
+
+```sh
+python export_scope.py --scope D1 --out runs/input-D1
+python export_scope.py --scope DE --out runs/input-DE
+python run_screening.py --corpus runs/input-D1 --questions ../Data/qa_pairs.jsonl --out runs/check-D1
+python run_screening.py --corpus runs/input-DE --questions ../Data/qa_pairs.jsonl --gold runs/input-DE/gold.json --out runs/check-DE
+```
+
+Use --prepare-only for offline indexing. Repeat without that flag to run.
+The authenticated Codex CLI uses the same model, effort, tool restrictions
+and retry policy as the original annotation agent. Each attempt has 1800
+seconds. Resume with unchanged inputs and the same output path.
+QA JSONL requires a numeric string question_id, question and answers
+(objects with label). Only the question and confirmed answer labels enter
+the QA prompt. The search tools read only the three supplied source files.
+Use --gold for addition review. It supplies known selector keys per question
+in the export format, compared after inference. Omit it for source exclusion.
+The agent searches each source type, navigates records and reads exact
+references. Direct answers, joint contributions and useful intermediate facts
+are eligible without a complete proof. Search can miss relevant segments.
+
+- `gold_review.json` lists only additional candidate links in Golden Evidence Data.
+  Existing annotations are trusted per question. A whole-table reference covers
+  every row of that table for that question. A row reference covers only that
+  row. Repeated infobox fields are distinguished by occurrence. A source used
+  for another question may provide a new link. Only human-confirmed additions
+  should be incorporated into the next release.
+- `flagged_sources.json` groups distractor findings by complete source across
+  questions. A supported segment flags its entire source for exclusion. Uncertain
+  findings alone request review. Original corpus and annotations stay intact.
+- `summary.json` records coverage and incomplete questions. Only use a completed
+  run for release decisions. The agent does not certify absence of evidence.

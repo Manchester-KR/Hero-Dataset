@@ -162,10 +162,10 @@ def validate_annotation(annotation, question, corpus, trace):
         raise ValueError('Retain requires a supported final answer')
     return {**annotation, 'evidence': hydrated}
 
-def invoke(prompt, attempt, timeout, codex, model):
+def invoke(prompt, attempt, timeout, codex, model, *, data=DATA, index=INDEX, schema=None):
     assert model == MODEL
     server = '{command=' + json.dumps(sys.executable) + ',args=' + json.dumps([
-        str(ASSISTANT / 'corpus_mcp.py'), '--data', str(DATA), '--index', str(INDEX),
+        str(ASSISTANT / 'corpus_mcp.py'), '--data', str(data), '--index', str(index),
         '--trace', str(attempt / 'tools.jsonl')]) + ',required=true}'
     # Ultra delegation requires a persisted parent rollout, so sessions are not ephemeral.
     command = [codex, 'exec', '--skip-git-repo-check', '--ignore-user-config',
@@ -174,7 +174,7 @@ def invoke(prompt, attempt, timeout, codex, model):
                '--enable', 'multi_agent', '-c', 'approval_policy="never"',
                '-c', 'web_search="disabled"', '-c', 'project_doc_max_bytes=0',
                '-c', 'mcp_servers.corpus=' + server,
-               '--output-schema', str(SCHEMA), '-o', str(attempt / 'response.json')]
+               '--output-schema', str(schema or SCHEMA), '-o', str(attempt / 'response.json')]
     for feature in ('shell_tool', 'unified_exec', 'apps', 'plugins', 'browser_use',
                     'computer_use', 'view_image', 'image_generation', 'skill_search'):
         command += ['--disable', feature]
@@ -208,7 +208,8 @@ def invoke(prompt, attempt, timeout, codex, model):
             'prompt_characters': len(prompt), 'error': error})
 
 
-def run_one(question, directory, corpus, timeout=600, codex='codex', model=None, invoke=invoke):
+def run_one(question, directory, corpus, timeout=600, codex='codex', model=None, invoke=invoke, *,
+            project=input_for, render=prompt_for, validate=validate_annotation):
     qid = question['question_id']
     if not re.fullmatch(r'\d+', qid):
         raise ValueError('Question ID must be a numeric string')
@@ -222,15 +223,15 @@ def run_one(question, directory, corpus, timeout=600, codex='codex', model=None,
         try:
             if not attempt.exists():
                 (attempt / 'workspace').mkdir(parents=True)
-                atomic_json(attempt / 'input.json', input_for(question))
-                prompt = prompt_for(question)
+                atomic_json(attempt / 'input.json', project(question))
+                prompt = render(question)
                 (attempt / 'prompt.txt').write_text(prompt, encoding='utf-8')
                 invoke(prompt, attempt, timeout, codex, model)
             result = load_json(attempt / 'response.json')
             trace = [json.loads(line) for line in (attempt / 'tools.jsonl').read_text(encoding='utf-8').splitlines()]
-            validated = validate_annotation(result, question, corpus, trace)
+            validated = validate(result, question, corpus, trace)
             record = {'execution_status': 'completed', 'question_id': qid, 'attempts_used': number,
-                      'input': input_for(question), 'annotation': validated, 'attempt_path': str(attempt)}
+                      'input': project(question), 'annotation': validated, 'attempt_path': str(attempt)}
             atomic_json(completed, record)
             return record
         except Exception as error:
@@ -238,7 +239,7 @@ def run_one(question, directory, corpus, timeout=600, codex='codex', model=None,
             atomic_json(attempt / 'failure.json', {'attempt': number, 'error_type': type(error).__name__, 'error': str(error)})
             print(json.dumps({'question_id': qid, 'attempt': number, 'status': 'attempt_failed', 'error': str(error)}), flush=True)
     record = {'execution_status': 'execution_failed', 'question_id': qid, 'attempts_used': 4,
-              'input': input_for(question), 'failure_path': str(directory / 'attempts' / qid)}
+              'input': project(question), 'failure_path': str(directory / 'attempts' / qid)}
     atomic_json(failed, record)
     return record
 
