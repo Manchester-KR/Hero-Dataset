@@ -1,6 +1,6 @@
 # BM25 + FiD baseline
 
-This retriever + generator baseline adapts the BM25 + FiD comparison in [UniHGKR §6.4 and Table 6](https://aclanthology.org/2025.naacl-long.234.pdf#page=9) to Hero's released corpus and evaluator. It uses the public CONVINSE ConvMix FiD checkpoint. The exact checkpoint and input length for the original comparison's BM25 row are unspecified; the settings below define this implementation.
+This retriever + generator baseline adapts the BM25 + FiD comparison in [UniHGKR §6.4 and Table 6](https://aclanthology.org/2025.naacl-long.234.pdf#page=9) to the HERO-QA Data Corpus and evaluator. It uses the public CONVINSE ConvMix FiD checkpoint. The exact checkpoint and input length for the original comparison's BM25 row are unspecified; the settings below define this implementation.
 
 ## Install the environment and prepare inputs
 
@@ -49,9 +49,9 @@ Use `--question-id 9` for a one-question inference trial, a new `--run-dir` for 
 
 ## Method settings
 
-- **Retrieval.** `BM25Okapi` uses upstream defaults (`k1=1.5`, `b=0.75`, `epsilon=0.25`), lowercase literal-space tokenization, and descending scores, following the [UniHGKR BM25 script](https://github.com/ZhishanQ/UniHGKR/blob/f3df61db09633e2b01685ef7a505d9ddeadab77a/src_for_train/ST_code_bm25.py). The final single-turn question supplies the query. Each evidence unit is a KG statement, table row, or infobox entry, linearized following UniHGKR and the public CONVINSE parsers. Hero statement IDs and qualifiers are retained.
-- **K and deduplication.** `--k` limits raw evidence hits, defaulting to 100. Within that prefix, identical `(title, text)` inputs retain their first ranked occurrence. Distinct rows of one table remain separate generator inputs. FiD receives every surviving input without backfill. The returned source ranking deduplicates parent record IDs in first-hit order without further truncation. Precision and Recall use this full source set; Hit and MRR use the independent cutoff passed to `scripts/evaluate.sh --k` (default 50).
-- **Generation.** T5-base tokenizes each `question: … title: … context: …` input. The 200-token per-evidence default follows the [CONVINSE inference wrapper](https://github.com/PhilippChr/CONVINSE/blob/98cfbb81ae1751cef589769c89efeaa818a8277c/convinse/heterogeneous_answering/fid_module/fid_module.py#L130) and its [FiD fork](https://github.com/PhilippChr/FiD/blob/7614a9be3270594b5d3edb0f3bf4450757a6935a/src/options.py#L39). Pass `--max-input-tokens 250` for the [original FiD paper's input length](https://aclanthology.org/2021.eacl-main.74.pdf#page=4). Each passage is encoded independently, and the decoder attends to all concatenated states. Generation is greedy with `max_length=50`, including the supplied decoder start token.
+- **Retrieval.** `BM25Okapi` uses upstream defaults (`k1=1.5`, `b=0.75`, `epsilon=0.25`), lowercase literal-space tokenization, and descending scores, following the [UniHGKR BM25 script](https://github.com/ZhishanQ/UniHGKR/blob/f3df61db09633e2b01685ef7a505d9ddeadab77a/src_for_train/ST_code_bm25.py). The final single-turn question supplies the query. The renderer converts KG statements, table rows, and infobox key–value pairs into passages using the UniHGKR and CONVINSE conventions. It retains statement IDs and qualifiers and uses infobox headings as context. A retrieved passage is a candidate for support. Only human-verified support belongs to a question’s Golden Evidence.
+- **K and deduplication.** `--k` limits raw passage hits, defaulting to 100. Within that prefix, identical `(title, text)` inputs retain their first ranked occurrence. Distinct rows of one table remain separate generator inputs. FiD receives every surviving input without backfill. The returned source ranking deduplicates parent record IDs in first-hit order without further truncation. Precision and Recall use this full source set; Hit and MRR use the independent cutoff passed to `scripts/evaluate.sh --k` (default 50).
+- **Generation.** T5-base tokenizes each `question: … title: … context: …` input. The 200-token per-passage default follows the [CONVINSE inference wrapper](https://github.com/PhilippChr/CONVINSE/blob/98cfbb81ae1751cef589769c89efeaa818a8277c/convinse/heterogeneous_answering/fid_module/fid_module.py#L130) and its [FiD fork](https://github.com/PhilippChr/FiD/blob/7614a9be3270594b5d3edb0f3bf4450757a6935a/src/options.py#L39). Pass `--max-input-tokens 250` for the [original FiD paper's input length](https://aclanthology.org/2021.eacl-main.74.pdf#page=4). Each passage is encoded independently, and the decoder attends to all concatenated states. Generation is greedy with `max_length=50`, including the supplied decoder start token.
 - **Answer selection.** A single answer is returned using CONVINSE's edit-distance selection over mentions and its default `yes` for detected existential questions. Candidate mentions come from selected source titles, links, dates, and typed KG data. If none are usable, the generated text is returned. The model does not read benchmark answers or evidence annotations.
 
 ## Outputs
@@ -61,7 +61,7 @@ Use `--question-id 9` for a one-question inference trial, a new `--run-dir` for 
 | `settings.json` | Effective command arguments |
 | `run_manifest.json` | Data location, method settings, question order, and run scope |
 | `predictions.jsonl` | Ranked source IDs, answers, and empty citation lists |
-| `details.jsonl` | Evidence scores/counts, truncation counts, generated answer, usage, and timing |
+| `details.jsonl` | Passage scores and counts, truncation counts, generated answer, usage, and timing |
 | `trace.jsonl` | Per-question generation-attempt records for the shared evaluator |
 | `efficiency.json` | Mean input tokens, output tokens, calls, and generation seconds per question |
 | `metrics/` (K=50) or `metrics_kK/` (e.g. `metrics_k10/`) | Quality scores, created by the evaluation command |

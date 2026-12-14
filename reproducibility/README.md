@@ -1,6 +1,6 @@
 # Reference hardware and dependencies
 
-This reference describes the environment used for the Hero Dataset baselines. Use it to select compatible components for your hardware. Installation, model downloads, and native-worker builds are documented in the [Naive RAG instructions](../baseline/naive_rag/README.md); the [BM25 + FiD instructions](../baseline/BM25/README.md) cover its additional requirements.
+This reference describes the environment used for the HERO-QA baselines. Use it to select compatible components for your hardware. Installation, model downloads, and native-worker builds are documented in the [Naive RAG instructions](../baseline/naive_rag/README.md); the [BM25 + FiD instructions](../baseline/BM25/README.md) cover its additional requirements. [UniHGKR-base + FiD](../baseline/UniHGKR/README.md) shares the FiD setup. The Conda environment name remains `Hero`.
 
 ## Hardware and CUDA
 

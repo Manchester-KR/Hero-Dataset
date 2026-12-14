@@ -1,4 +1,4 @@
-"""Map the CONVINSE reader's generated string to Hero evidence mentions."""
+"""Map the CONVINSE reader's generated string to mentions in retrieved HERO-QA passages."""
 
 from datetime import datetime
 import re

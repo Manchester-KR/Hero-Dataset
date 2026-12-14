@@ -11,11 +11,11 @@ Hero Dataset builds on questions and source entries from **CompMix** and **CompM
 - **CompMix: A Benchmark for Heterogeneous Question Answering**, by Philipp Christmann, Rishiraj Saha Roy, and Gerhard Weikum. The [official CompMix project](https://qa.mpi-inf.mpg.de/compmix/) declares the benchmark under CC BY 4.0; its [publisher dataset page](https://huggingface.co/datasets/pchristm/CompMix) carries the same license.
 - **CompMix-IR**, published by ZhishanQ for **UniHGKR: Unified Instruction-aware Heterogeneous Knowledge Retrievers**, by Dehai Min, Zhiyang Xu, Guilin Qi, Lifu Huang, and Chenyu You. The [publisher's CompMix-IR data card](https://huggingface.co/datasets/ZhishanQ/CompMix-IR/blob/main/README.md) declares CC BY 4.0. See the [official UniHGKR repository](https://github.com/ZhishanQ/UniHGKR) for the upstream resource description.
 
-Hero Dataset selects movies and television-series questions, rewrites and reviews them, verifies and updates answer sets, adds reviewed fine-grained evidence annotations, recovers complete source records, and assembles the evidence pool and its collection annotations. These are modifications and additions to the upstream resources; attribution does not imply endorsement by the original publishers.
+For HERO-QA (published as Hero Dataset), we select, rewrite and review questions about movies and television series, verify answer sets and supporting evidence, recover complete source records, and assemble the QA Pairs, Data Corpus and Evidence Annotations. These are modifications and additions to the upstream resources; attribution does not imply endorsement by the original publishers.
 
 ## Wikipedia and Wikidata source records
 
-The complete data repository preserves third-party source content and its existing licenses:
+The Data Corpus preserves third-party source content and its existing licenses:
 
 - **Wikipedia:** recovered table and infobox content remains subject to the applicable source license, generally [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/). Wikimedia Enterprise [identifies Wikipedia content as CC BY-SA 4.0](https://enterprise.wikimedia.com/project-data/). Preserve source attribution and applicable notices; modifications of protected text remain subject to the applicable share-alike terms. See the [Wikimedia reuse terms](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use#7._Licensing_of_Content).
 - **Wikidata:** structured source data is available under [Creative Commons CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), as stated in the [official Wikidata licensing policy](https://www.wikidata.org/wiki/Wikidata:Licensing). No new restriction is placed on that underlying data.

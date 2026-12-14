@@ -1,6 +1,8 @@
 # Naive RAG baseline
 
-Naive RAG uses a retriever + generator framework: fixed text serialization of KG, table, and infobox sources; BGE Large dense retrieval over chunks; restoration of complete selected sources; and Qwen answers with evidence citations. It uses one unified dense index and one retrieval pass.
+For HERO-QA, Naive RAG serializes source records from the Data Corpus and searches one BGE Large index in a single pass. A **chunk** is a span of serialized text used for retrieval. It can split a long data segment or cover several segments. The generator receives the full records selected by the top chunks and returns answers with citations.
+
+A citation identifies the content the model uses to support an answer. The [Evidence Annotations](../../Data/README.md#how-to-read-the-annotations) identify human-verified support for evaluation and stay outside the index and generation prompt.
 
 Method settings are in [configs/method.yml](configs/method.yml). Machine-specific paths, devices, and token budgets are in [configs/runtime.yml](../../configs/runtime.yml); paths in that file resolve relative to its directory. Run all commands below from the repository root.
 
@@ -106,9 +108,9 @@ For a small inference trial, use a different run directory and add `--debug --li
 
 ## Serialization, chunking, and retrieval
 
-- **KG:** each source is one complete statement with subject, relation, typed value, qualifiers, and rank. It uses the dataset's canonical statement ID and a `statement` citation selector.
-- **Tables:** serialization preserves page and section context, captions, layered headers, row/column coordinates, and cell contents.
-- **Infoboxes:** serialization preserves page and section context, ordered fields, repeated field names, internal headings, and captions.
+- **Knowledge graphs (KGs)** — Each source is one complete statement with subject, relation, typed value, qualifiers, and rank. It uses the dataset's canonical statement ID and a `statement` citation selector.
+- **Tables** — Serialization preserves page and section context, captions, layered headers, row/column coordinates, and cell contents.
+- **Infoboxes** — Serialization preserves page and section context, ordered key–value pairs, repeated field names, internal headings, and captions.
 
 BGE Large uses CLS pooling, float32 computation and vectors, L2 normalization, and its query instruction. Each chunk fits the native 512-token input limit, including context and special tokens, with approximately 10% overlap within a source. For retrieval, table cell and infobox field values retain their first 100 tokens. Full source text is retained for generation. Wide table rows are split into consecutive column groups with their own headers and coordinates; oversized units are split at native token boundaries.
 
@@ -157,11 +159,11 @@ Pass `--backend openai_api` and set the environment variable named by `generatio
 | `run_manifest.json` | Effective configuration, index metadata, prompt assets, and question order |
 | `runtime.json` | Generator identity, embedding settings, and hardware |
 | `logs/attempts.jsonl` | Durable request and question journal |
-| `predictions.jsonl` | Answers, citations, status, and retrieved source ranking |
-| `trace.jsonl` | Visible evidence and generation attempts with usage and timing |
+| `predictions.jsonl` | Answers, citations, status, and ranked source record IDs |
+| `trace.jsonl` | Visible source content and generation attempts with usage and timing |
 | `efficiency.json` | Mean input tokens, output tokens, calls, and generation seconds per question |
 | `metrics/` (K=50) or `metrics_kK/` (e.g. `metrics_k10/`) | Quality summary and per-question scores |
 
 Each generation attempt has a 600-second deadline. The local adapter stops and closes the worker on timeout before retrying. Retryable transport failures, server errors, and timeouts allow three additional attempts, with a 5-second delay. Invalid final JSON, truncation, or invalid citations fail without repair calls.
 
-For resume, rerun the original command with `--resume` and the same configuration, prompt assets, index, seed, and question order. Committed terminal questions, including failures, are skipped. Completed model generations remain in efficiency accounting even if subsequent answer parsing fails. The [evaluation guide](../../evaluation/README.md#efficiency) defines token, call, and timing accounting for both baselines.
+For resume, rerun the original command with `--resume` and the same configuration, prompt assets, index, seed, and question order. Committed terminal questions, including failures, are skipped. Completed model generations remain in efficiency accounting even if subsequent answer parsing fails. The [evaluation guide](../../evaluation/README.md#efficiency) defines token, call, and timing accounting for the HERO-QA baselines.

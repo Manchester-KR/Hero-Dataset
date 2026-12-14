@@ -1,1 +1,1 @@
-"""Naive RAG: the Hero Dataset Naive RAG baseline."""
+"""Naive RAG baseline for HERO-QA."""

@@ -1,4 +1,4 @@
-"""Serialize complete public corpus records without reading QA or gold labels."""
+"""Serialize Data Corpus records without reading QA Pairs or Evidence Annotations."""
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice

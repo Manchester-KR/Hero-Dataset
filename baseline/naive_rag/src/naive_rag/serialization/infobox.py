@@ -1,4 +1,4 @@
-"""Render complete frozen InfoBoxes without using question or gold annotations."""
+"""Render complete infoboxes without using QA Pairs or Evidence Annotations."""
 
 from collections import Counter
 from copy import deepcopy

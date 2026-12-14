@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use Hero Dataset, please cite this dataset."
+message: "If you use the HERO-QA benchmark, please cite its data release, Hero Dataset."
 type: dataset
 title: "Hero Dataset"
 version: "1.1.0"

@@ -1,1 +1,1 @@
-"""Fixed corpus-only KG, table, and InfoBox serialization rules."""
+"""Serialize HERO-QA source records from knowledge graphs, tables, and infoboxes."""

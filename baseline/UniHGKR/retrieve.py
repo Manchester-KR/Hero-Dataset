@@ -1,4 +1,4 @@
-"""All-source UniHGKR-base retrieval for the Hero v1.1.0 dev and test questions."""
+"""All-source UniHGKR-base retrieval for the HERO-QA questions from CompMix-IR dev and test."""
 import argparse
 from collections import Counter
 from dataclasses import asdict

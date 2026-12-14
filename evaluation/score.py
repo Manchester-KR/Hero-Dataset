@@ -1,4 +1,4 @@
-"""Score retrieval hits and answers against the public QA and gold references."""
+"""Score source record retrieval and Answer Set EM for submitted HERO-QA questions."""
 import argparse
 import hashlib
 import json
@@ -65,7 +65,7 @@ def nonnegative_index(value):
 
 
 def resolve_citation(citation, records):
-    """Validate citation structure using public corpus only, without consulting gold."""
+    """Validate citation structure using only the Data Corpus."""
     if not isinstance(citation, dict) or set(citation) != {'source_record_id', 'selector'}:
         raise ValueError('citation requires exactly source_record_id and selector')
     rid = citation['source_record_id']
@@ -121,7 +121,7 @@ def resolve_citation(citation, records):
 
 
 def load_assets(data_dir=DEFAULT_DATA):
-    """Load the self-contained published QA, complete corpus and scoring gold."""
+    """Load QA Pairs, the Data Corpus and Evidence Annotations."""
     data_dir = Path(data_dir).resolve()
     annotations_path = data_dir / 'evidence_annotations.jsonl'
     qa_path = data_dir / 'qa_pairs.jsonl'
