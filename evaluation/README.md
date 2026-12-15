@@ -1,6 +1,6 @@
 # HERO-QA evaluation
 
-The evaluator accepts Hero Dataset v1.1.0 and v1.0.0. Both contain 500 questions and 665 confirmed answers. Version 1.1.0 adds `source_split` for provenance. The prediction file determines which questions are scored. Each submitted ID counts once, including explicit failures. Omitted IDs are excluded.
+Hero Dataset V1.1.1 retains the 500 questions, 665 answer items and split labels from v1.1.0. The evaluator recognizes the official V1.1.1 files by their combined SHA-256 fingerprint. The data format remains 1.1.0. Earlier v1.1.0 and v1.0.0 files remain readable. Use a fresh evaluation directory and Answer LLM cache for each release. The prediction file determines which questions are scored. Each submitted ID counts once, including explicit failures. Omitted IDs are excluded.
 
 Install the [complete release](../Data/README.md#download-and-installation). The evaluator reads each question’s confirmed answers and Golden Evidence references from **QA Pairs**. It follows those references through **Evidence Annotations** to the **Data Corpus**. See the [file and selector guide](../Data/README.md#how-to-read-the-annotations).
 
@@ -148,7 +148,7 @@ Cached decisions are bound to the question, complete prediction fields, confirme
 
 ## Evaluate the paper’s 228-question subset
 
-This selects the paper’s question IDs. Retrieval scores still use the source record protocol described above. Keep the complete v1.1.0 data installed. Submit predictions for the same 82 dev and 146 test IDs for each method. Include explicit failure rows so every method has the same denominator. A 228-row prediction file can be scored directly with the standard command above. For a full run, first select the predictions by ID. Run this from the repository root with `run_dir` set to the baseline directory:
+This selects the paper’s question IDs. Retrieval scores still use the source record protocol described above. Keep the complete V1.1.1 data installed. Submit predictions for the same 82 dev and 146 test IDs for each method. Include explicit failure rows so every method has the same denominator. A 228-row prediction file can be scored directly with the standard command above. For a full run, first select the predictions by ID. Run this from the repository root with `run_dir` set to the baseline directory:
 
 ```bash
 python - "$run_dir" <<'PYTHON'

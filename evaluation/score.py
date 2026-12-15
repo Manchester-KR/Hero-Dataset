@@ -14,7 +14,8 @@ sys.path.insert(0, str(ROOT / 'baseline/naive_rag/src'))
 from naive_rag.serialization.identity import validate_atomic_record
 
 DEFAULT_DATA = ROOT / 'Data'
-DATASET_VERSION = '1.1.0'
+DATASET_VERSION = '1.1.1'
+REVIEWED_FINGERPRINT = '796b254d55bf4e9a756f269213ad9c18cf52f3928707cc3ee29df47c91a536d8'
 DATA_FORMAT_VERSION = '1.1.0'
 LEGACY_VERSION = '1.0.0'
 GOLD_VERSION = 'human-curated-final500-2026-11-25-atomic-kg-v1.0.0'
@@ -220,14 +221,16 @@ def load_assets(data_dir=DEFAULT_DATA):
                      *(relative for relative, _ in corpus_files.values())):
         with (data_dir / relative).open('rb') as stream:
             fingerprints[relative] = hashlib.file_digest(stream, 'sha256').hexdigest()
+    fingerprint = hashlib.sha256(canonical(fingerprints).encode('utf-8')).hexdigest()
+    reviewed = fingerprint == REVIEWED_FINGERPRINT
     context = {
-        'evaluator_version': VERSION, 'gold_version': GOLD_VERSION,
-        'dataset_version': DATASET_VERSION if has_split else LEGACY_VERSION,
+        'evaluator_version': VERSION, 'gold_version': 'human-curated-final500-2026-12-15-atomic-kg-v1.1.1' if reviewed else GOLD_VERSION,
+        'dataset_version': DATASET_VERSION if reviewed else (DATA_FORMAT_VERSION if has_split else LEGACY_VERSION),
         'data_format_version': DATA_FORMAT_VERSION if has_split else LEGACY_VERSION,
         'retrieval_units': {'kb': 'complete_statement', 'table': 'complete_table', 'info': 'complete_infobox'},
         'answer_matching_version': 'normalized_text_v2',
         'answer_normalization': 'NFC, casefold, collapse whitespace, trim; preserve all punctuation and symbols',
-        'data_fingerprint': hashlib.sha256(canonical(fingerprints).encode('utf-8')).hexdigest(),
+        'data_fingerprint': fingerprint,
     }
     return {'gold': gold, 'samples': samples, 'records': records,
             'citation_maps': citation_maps, 'context': context}
