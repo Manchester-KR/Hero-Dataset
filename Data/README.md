@@ -1,8 +1,8 @@
 # HERO-QA data guide
 
-**[Hero Dataset v1.1.0](https://doi.org/10.5281/zenodo.25135970)** adds the original CompMix-IR split to each of the 500 questions. Questions, answers, evidence references, annotations, and corpus records are unchanged from [v1.0.0](https://doi.org/10.5281/zenodo.24781138). The dataset contains 245 movie questions, 255 TV series questions, 665 confirmed answers, and 2,291 references to Golden Evidence across questions.
+**[Hero Dataset V1.1.1](https://doi.org/10.5281/zenodo.25254095)** adds 99 reviewed question–evidence links across 34 questions and removes 138 sources from $D_1$ (82 KG statements, 27 tables and 29 infoboxes). All 1,747 sources in $D_E$ remain. $D_2$ and $D_3$ are unchanged. The 245 movie questions, 255 TV series questions, 665 answer items and original CompMix-IR splits are unchanged from [v1.1.0](https://doi.org/10.5281/zenodo.25135970).
 
-The dataset and on-disk schema version is `1.1.0`. KG identity uses `canonical-v1`. Future compatible corrections will use `1.1.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
+The dataset version is `1.1.1`. The on-disk format remains `1.1.0`. KG identity uses `canonical-v1`. Future compatible corrections will use `1.1.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
 
 ## How to read the annotations
 
@@ -20,7 +20,7 @@ The three source types are knowledge graphs (KGs), tables, and infoboxes. The pa
 
 For example, question `9` asks for the original language of *Encanto*. Its two references point to a Wikidata statement and the `Language` key–value pair in the film’s infobox. The answer set contains just **English**. The complete infobox belongs to $D_E$, but only the selected pair is annotated for this question.
 
-Across all questions, 2,291 references resolve to 2,222 distinct evidence references associated with 1,747 source records. These identify 761 KG statements, 833 table rows, and 584 infobox key–value pairs. It also supports 42 whole-table and 2 image-caption annotations. Preserve these special selectors when reading the files.
+Across all questions, 2,390 references resolve to 2,286 distinct evidence references associated with 1,747 source records. These identify 761 KG statements, 891 table rows, and 589 infobox key–value pairs. The remaining references identify 43 whole-table and 2 image-caption annotations. Preserve these special selectors when reading the files.
 
 ## Source snapshots
 
@@ -31,33 +31,27 @@ The snapshot dates describe source selection. Individual revisions may be older.
 
 ## Download and installation
 
-All three archives are available on [Zenodo](https://zenodo.org/records/25135970). If v1.0.0 is already installed, run only the following command from the v1.1.0 repository root.
-
-```bash
-gzip -dc Data/releases/v1.1.0/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
-```
-
-Use a fresh evaluation output directory after upgrading because the QA file fingerprint changes.
+All three archives are available on [Zenodo](https://zenodo.org/records/25254095). Replace all three archives together when upgrading. Rebuild the serialized corpus and retrieval indexes, then use fresh prediction and evaluation directories. Previous results refer to a different corpus and evidence set.
 
 | Download | Local destination |
 | --- | --- |
-| [qa_pairs.jsonl.gz](https://zenodo.org/records/25135970/files/qa_pairs.jsonl.gz?download=1) | Decompress to `Data/qa_pairs.jsonl` |
-| [evidence_annotations.jsonl.gz](https://zenodo.org/records/25135970/files/evidence_annotations.jsonl.gz?download=1) | Decompress to `Data/evidence_annotations.jsonl` |
-| [data_repository.tar.gz](https://zenodo.org/records/25135970/files/data_repository.tar.gz?download=1) | Extract into `Data/` |
+| [qa_pairs.jsonl.gz](https://zenodo.org/records/25254095/files/qa_pairs.jsonl.gz?download=1) | Decompress to `Data/qa_pairs.jsonl` |
+| [evidence_annotations.jsonl.gz](https://zenodo.org/records/25254095/files/evidence_annotations.jsonl.gz?download=1) | Decompress to `Data/evidence_annotations.jsonl` |
+| [data_repository.tar.gz](https://zenodo.org/records/25254095/files/data_repository.tar.gz?download=1) | Extract into `Data/` |
 
 From the repository root, download and extract the files:
 
 ```bash
-mkdir -p Data outputs/downloads/v1.1.0
-curl --fail --location --output outputs/downloads/v1.1.0/qa_pairs.jsonl.gz 'https://zenodo.org/records/25135970/files/qa_pairs.jsonl.gz?download=1'
-curl --fail --location --output outputs/downloads/v1.1.0/evidence_annotations.jsonl.gz \
-  'https://zenodo.org/records/25135970/files/evidence_annotations.jsonl.gz?download=1'
-curl --fail --location --output outputs/downloads/v1.1.0/data_repository.tar.gz \
-  'https://zenodo.org/records/25135970/files/data_repository.tar.gz?download=1'
-(cd outputs/downloads/v1.1.0 && sha256sum -c ../../../Data/releases/v1.1.0/SHA256SUMS)
-gzip -dc outputs/downloads/v1.1.0/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
-gzip -dc outputs/downloads/v1.1.0/evidence_annotations.jsonl.gz > Data/evidence_annotations.jsonl
-tar -xzf outputs/downloads/v1.1.0/data_repository.tar.gz -C Data
+mkdir -p Data outputs/downloads/v1.1.1
+curl --fail --location --output outputs/downloads/v1.1.1/qa_pairs.jsonl.gz 'https://zenodo.org/records/25254095/files/qa_pairs.jsonl.gz?download=1'
+curl --fail --location --output outputs/downloads/v1.1.1/evidence_annotations.jsonl.gz \
+  'https://zenodo.org/records/25254095/files/evidence_annotations.jsonl.gz?download=1'
+curl --fail --location --output outputs/downloads/v1.1.1/data_repository.tar.gz \
+  'https://zenodo.org/records/25254095/files/data_repository.tar.gz?download=1'
+(cd outputs/downloads/v1.1.1 && sha256sum -c ../../../Data/releases/v1.1.1/SHA256SUMS)
+gzip -dc outputs/downloads/v1.1.1/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
+gzip -dc outputs/downloads/v1.1.1/evidence_annotations.jsonl.gz > Data/evidence_annotations.jsonl
+tar -xzf outputs/downloads/v1.1.1/data_repository.tar.gz -C Data
 ```
 
 QA and annotations must be JSONL files after decompression. The tar archive already contains its `data_repository/` directory, so extract it into `Data/` rather than `Data/data_repository/`.
@@ -157,17 +151,17 @@ A manually assigned table/infobox reference may not embed its parent ID; use the
 
 ## Collections and assignment boundary
 
-Each source record belongs to exactly one collection. The following counts come from the v1.1.0 release. The columns count records by **source type**. Each Wikidata record holds one statement, and Wikipedia records preserve whole structures.
+Each source record belongs to exactly one collection. The following counts come from the V1.1.1 release. The columns count records by **source type**. Each Wikidata record holds one statement, and Wikipedia records preserve whole structures.
 
 | Collection label | Paper | Wikidata records | Table records | Infobox records | Total records |
 | --- | --- | ---: | ---: | ---: | ---: |
 | `golden_evidence` | $D_E$ | 761 | 580 | 406 | 1,747 |
-| `distractor_1` | $D_1$ | 190 | 40 | 34 | 264 |
+| `distractor_1` | $D_1$ | 108 | 13 | 5 | 126 |
 | `distractor_2` | $D_2$ | 11,368 | 5,431 | 5,652 | 22,451 |
 | `distractor_3` | $D_3$ | 138,296 | 11,770 | 15,828 | 165,894 |
-| **Data Corpus** | $D$ | **150,615** | **17,821** | **21,920** | **190,356** |
+| **Data Corpus** | $D$ | **150,533** | **17,794** | **21,891** | **190,218** |
 
-The paper reports 805,697 **data segments**. A single source record can contain many segments. For file validation, use the counts above. In particular, `infoboxes.jsonl` contains 21,920 records, while the paper reports 21,832 distinct infoboxes.
+These counts refer to source records. A table or infobox can contain multiple data segments.
 
 We deduplicate KG statements by canonical content. A statement verified for any question belongs to $D_E$, even if another occurrence was rejected. Unselected statements from the same upstream entity can still enter $D_1$. For remaining statements with multiple eligible occurrences, assignment follows the priority $D_1$, then $D_2$, then $D_3$.
 
@@ -177,7 +171,7 @@ Collection membership is global. A record absent from one question’s reference
 
 Candidate screening operates on complete source records. KG statements are then canonicalized and assigned using the global collection priorities above:
 
-- **$D_1$** — Automatic annotation candidates not selected as support during human review.
+- **$D_1$** — Automatic annotation candidates that remain after screening for potential answer support. V1.1.1 removes the complete source when a reviewed statement, table row or infobox field provides support.
 - **$D_2$** — BGE-M3 retrieves the top 100 chunks per rewritten question; complete source records are merged across 500 questions. GPT-6.1 Sol with Ultra reasoning screens the shared repository for direct, joint, or useful partial support and removes supporting source records globally.
 - **$D_3$** — Exclude previously selected/supporting source records, then per question uniformly sample 500 chunks without replacement with cosine similarity strictly below 0.3 and seed `20261126`. Restore complete source records, merge duplicates, and apply the same screening and global removal.
 
