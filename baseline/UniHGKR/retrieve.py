@@ -24,7 +24,7 @@ def questions():
     rows = [json.loads(line) for line in QA.read_text().splitlines() if line.strip()]
     counts = Counter(row['source_split'] for row in rows)
     if counts != {'train': 272, 'dev': 82, 'test': 146} or len({r['question_id'] for r in rows}) != 500:
-        raise ValueError('Expected Hero v1.1.0 split labels and 500 unique IDs')
+        raise ValueError('Expected Hero train/dev/test split labels and 500 unique IDs')
     return {r['question_id']: (r['question'], r['domain'], r['source_split'])
             for r in rows if r['source_split'] in ('dev', 'test')}
 
