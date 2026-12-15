@@ -42,6 +42,8 @@ Each baseline combines a retriever and a generator. UniHGKR-base + FiD runs on t
 
 The [reference environment](reproducibility/README.md) lists the RTX A6000 48 GB hardware, NVIDIA driver, CUDA components, and dependency versions used in our experiments. Use it to select compatible dependencies for your own hardware.
 
+The [V1.1.1 evaluation matrix](results/README.md) reports retrieval, answer quality and generation costs for Naive RAG and BM25 + FiD on all 500 questions. [Download the CSV](results/full-set.csv).
+
 ## Evaluate predictions
 
 Submit one prediction per question to evaluate. The evaluator averages over the submitted IDs, including explicit failures. Compare methods on identical ID sets. The paper defines retrieval over data segments. The [released evaluator](evaluation/README.md#quality-metrics) scores ranked source record IDs. Precision and Recall use the full ranking, while Hit@K and MRR@K use the first K records (`--k`, default 50). Answer Set EM checks the answers. The optional Answer LLM metric also checks the cited evidence. Ranked submissions have no fixed length limit. Baseline runs report mean input tokens, output tokens, LLM calls, and generation time in seconds per question.

@@ -1,0 +1,29 @@
+# HERO-QA V1.1.1 evaluation matrix for all 500 questions
+
+[Download the full evaluation matrix (CSV)](full-set.csv)
+
+These supplementary results cover all 500 questions, including the 272 questions from the CompMix-IR training split. The paper compares three systems on the 228 development and test questions. UniHGKR-base was trained on CompMix-IR training questions, so it is excluded from the full-set comparison.
+
+| Method | Precision | Recall | Hit@50 | MRR@50 | Answer Set EM | Answer LLM |
+|---|---:|---:|---:|---:|---:|---:|
+| Naive RAG | 0.95 | 86.54 | 94.80 | 46.81 | 78.20 | 92.39 |
+| BM25 + FiD | 1.61 | 39.05 | 60.40 | 28.27 | 28.20 | — |
+
+Scores are macro-averaged percentages. Retrieval and Answer Set EM include all 500 questions. The two failed Naive RAG predictions receive zero on the answer metrics. For Answer LLM, we checked the original Qwen3.8-27B judge inputs against the filtered citations. Fourteen predictions lost citations and have no updated judgment. The remaining 486 questions include 449 passes (92.39%). FiD does not return citations.
+
+## Scoring protocol
+
+We rescored archived top-100 runs against [V1.1.1](https://zenodo.org/records/25254095). We removed withdrawn records from the rankings and citations, preserved the order of the remaining results and kept the original answers. We did not refill the rankings or rerun generation.
+
+The matrix follows the paper’s **data segment** protocol. The [public evaluator](../evaluation/README.md#quality-metrics) uses source records, so its retrieval scores have a different unit. For each question, we expand whole-table annotations into nonempty rows, exclude image captions and keep only KG statements, nonempty table rows and normal infobox fields with nonblank keys and values. Precision and Recall use all distinct eligible segments in first-occurrence order. Hit and MRR use the first 50.
+
+BM25 uses the ranked evidence after reader-input deduplication. Naive RAG uses ranked chunks and the original source order within each chunk. We reconstructed primary chunk coverage from the earlier corpus with the BGE-large tokenizer, a 512-token budget, a 100-token cell limit and 10% overlap. The original chunk map was unavailable for direct comparison.
+
+## Generation cost per question
+
+| Method | Input tokens | Output tokens | Calls | Generation time (s) |
+|---|---:|---:|---:|---:|
+| Naive RAG | 75,887.70 | 25.24 | 1.00 | 75.93 |
+| BM25 + FiD | 6,126.30 | 4.31 | 1.00 | 0.33 |
+
+These means come from the original NVIDIA RTX A6000 (48 GB) runs. All 500 questions had a completed generation attempt. Costs exclude retrieval and judging. Token counts use each generator’s tokenizer.
