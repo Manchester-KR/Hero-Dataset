@@ -1,6 +1,6 @@
 # HERO-QA
 
-HERO-QA is a benchmark for evidence retrieval and evidence-grounded question answering over knowledge graphs (KGs), tables, and infoboxes. It covers 500 questions about movies and television series with 665 human-verified answers. For 402 questions (80.4%), verified evidence spans at least two source types.
+HERO-QA is a benchmark for evidence retrieval and evidence-grounded question answering over knowledge graphs (KGs), tables, and infoboxes. It covers 500 questions about movies and television series with 665 human-verified answers. For 403 questions (80.6%), verified evidence spans at least two source types.
 
 The paper calls the benchmark **HERO-QA**. The dataset is published as **Hero Dataset**. The release has three components.
 
@@ -12,7 +12,7 @@ The paper calls the benchmark **HERO-QA**. The dataset is published as **Hero Da
 
 A **data segment** is a KG statement, a table row, or an infobox key–value pair. **Golden Evidence** consists of the segments verified as supporting a particular question’s answers. **Golden Evidence Data** contains the corresponding source records across questions. For example, a verified row supports an answer, while the corpus retains the entire table for context. The [data guide](Data/README.md#how-to-read-the-annotations) explains the release’s additional selectors and counts.
 
-[Hero Dataset v1.1.0 on Zenodo](https://zenodo.org/records/25135970) (DOI [10.5281/zenodo.25135970](https://doi.org/10.5281/zenodo.25135970)) adds `source_split` to each question, recording its original CompMix-IR split (272 train, 82 dev, 146 test). The benchmark remains a single evaluation set. Existing v1.0.0 users only need to replace `qa_pairs.jsonl`. The annotations and corpus are unchanged from [v1.0.0 on Zenodo](https://doi.org/10.5281/zenodo.24781138).
+[Hero Dataset V1.1.1 on Zenodo](https://zenodo.org/records/25254095) (DOI [10.5281/zenodo.25254095](https://doi.org/10.5281/zenodo.25254095)) adds 99 reviewed evidence links across 34 questions and removes 138 sources from $D_1$. The 500 questions, 665 answer items and original CompMix-IR splits (272 train, 82 dev, 146 test) are unchanged. Download all three V1.1.1 archives together, rebuild serialized corpora and indexes, and use fresh run and evaluation directories.
 
 ## Download the dataset
 
@@ -32,7 +32,7 @@ The [data guide](Data/README.md) describes each file, its ID fields and its role
 
 ## Run a baseline
 
-Each baseline combines a retriever and a generator. UniHGKR-base + FiD runs on the 228 original CompMix-IR dev and test questions in HERO-QA v1.1.0. Run all commands from the repository root.
+Each baseline combines a retriever and a generator. UniHGKR-base + FiD runs on the 228 original CompMix-IR dev and test questions in HERO-QA V1.1.1. Run all commands from the repository root.
 
 | Baseline | Retriever | Generator | Instructions |
 | --- | --- | --- | --- |

@@ -2,15 +2,15 @@ cff-version: 1.2.0
 message: "If you use the HERO-QA benchmark, please cite its data release, Hero Dataset."
 type: dataset
 title: "Hero Dataset"
-version: "1.1.0"
+version: "V1.1.1"
 authors:
   - family-names: "Xu"
     given-names: "Beiyu"
     affiliation: "University of Manchester"
 repository-code: "https://github.com/Manchester-KR/Hero-Dataset"
-url: "https://zenodo.org/records/25135970"
-doi: "10.5281/zenodo.25135970"
-date-released: "2026-12-12"
+url: "https://zenodo.org/records/25254095"
+doi: "10.5281/zenodo.25254095"
+date-released: "2026-12-15"
 # License covers contributed dataset material; upstream corpus licenses remain.
 # See Data/LICENSE.md for upstream attribution and license distinctions.
 license: CC-BY-4.0
