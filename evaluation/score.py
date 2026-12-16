@@ -15,11 +15,10 @@ from naive_rag.serialization.identity import validate_atomic_record
 from segments import gold_segment_ids, segment_eligibility
 
 DEFAULT_DATA = ROOT / 'Data'
-DATASET_VERSION = '1.1.1'
+DATASET_VERSION = '1.0.0'
 REVIEWED_FINGERPRINT = '796b254d55bf4e9a756f269213ad9c18cf52f3928707cc3ee29df47c91a536d8'
-DATA_FORMAT_VERSION = '1.1.0'
-LEGACY_VERSION = '1.0.0'
-GOLD_VERSION = 'human-curated-final500-2026-11-25-atomic-kg-v1.0.0'
+DATA_FORMAT_VERSION = '1.0.0'
+GOLD_VERSION = 'hero-qa-zenodo-25287996-v1.0.0'
 VERSION = 'hero-quality-scorer-v16'
 DEFAULT_K = 50
 
@@ -226,9 +225,9 @@ def load_assets(data_dir=DEFAULT_DATA):
     fingerprint = hashlib.sha256(canonical(fingerprints).encode('utf-8')).hexdigest()
     reviewed = fingerprint == REVIEWED_FINGERPRINT
     context = {
-        'evaluator_version': VERSION, 'gold_version': 'human-curated-final500-2026-12-15-atomic-kg-v1.1.1' if reviewed else GOLD_VERSION,
-        'dataset_version': DATASET_VERSION if reviewed else (DATA_FORMAT_VERSION if has_split else LEGACY_VERSION),
-        'data_format_version': DATA_FORMAT_VERSION if has_split else LEGACY_VERSION,
+        'evaluator_version': VERSION, 'gold_version': GOLD_VERSION if reviewed else 'custom',
+        'dataset_version': DATASET_VERSION if reviewed else 'custom',
+        'data_format_version': DATA_FORMAT_VERSION if has_split else 'custom',
         'retrieval_granularity': 'data_segment',
         'retrieval_units': {'kb': 'statement', 'table': 'table_row', 'info': 'infobox_field'},
         'answer_matching_version': 'normalized_text_v2',
@@ -337,7 +336,7 @@ def evaluate(submissions, assets, k=DEFAULT_K):
                'unsuccessful_questions': sum(row['status'] in {'failed', 'timeout', 'refused'} for row in results),
                'unit': 'percent', 'metrics': metrics,
                'rank_cutoff': k, 'supported_metrics': list(names), 'unavailable_metrics': UNAVAILABLE_METRICS,
-               'dataset_version': assets['context'].get('dataset_version', LEGACY_VERSION),
+               'dataset_version': assets['context'].get('dataset_version', 'custom'),
                'gold_version': assets['context']['gold_version'], 'evaluator_version': VERSION,
                'scope': 'submitted_question_ids',
                'efficiency': 'Not computed here; use summarize.py with baseline generation traces.'}

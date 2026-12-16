@@ -67,9 +67,9 @@ with tempfile.TemporaryDirectory(prefix='hero-data-check-') as directory:
     write(data / 'qa_pairs.jsonl', qa)
     write(data / 'evidence_annotations.jsonl', annotations)
     assets = load_assets(data)
-    assert assets['context']['dataset_version'] == '1.0.0'
-    assert assets['context']['data_format_version'] == '1.0.0'
-    assert assets['context']['gold_version'].endswith('-v1.0.0')
+    assert assets['context']['dataset_version'] == 'custom'
+    assert assets['context']['data_format_version'] == 'custom'
+    assert assets['context']['gold_version'] == 'custom'
     assert len(assets['gold']) == 500 and len(assets['records']) == 6
     assert assets['gold']['0']['relevant_segment_ids'] == sorted([
         'info#field=Name&occurrence=0', kg_id, 'table#row=0'])
@@ -85,7 +85,8 @@ with tempfile.TemporaryDirectory(prefix='hero-data-check-') as directory:
     with_split = [{**row, 'source_split': ('train', 'dev', 'test')[i % 3]} for i, row in enumerate(qa)]
     write(data / 'qa_pairs.jsonl', with_split)
     updated = load_assets(data)
-    assert updated['context']['dataset_version'] == updated['context']['data_format_version'] == '1.1.0'
+    assert updated['context']['dataset_version'] == 'custom'
+    assert updated['context']['data_format_version'] == '1.0.0'
     assert updated['context']['data_fingerprint'] != assets['context']['data_fingerprint']
     assert updated['gold'] == assets['gold']
     write(data / "qa_pairs.jsonl", qa[:1])

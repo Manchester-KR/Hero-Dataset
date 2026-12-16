@@ -2,7 +2,7 @@
 
 HERO-QA is a benchmark for evidence retrieval and evidence-grounded question answering over knowledge graphs (KGs), tables, and infoboxes. It covers 500 questions about movies and television series with 665 human-verified answers. For 403 questions (80.6%), verified evidence spans at least two source types.
 
-The paper calls the benchmark **HERO-QA**. The dataset is published as **Hero Dataset**. The release has three components.
+[Download HERO-QA v1.0.0 on Zenodo](https://zenodo.org/records/25287996) · [DOI 10.5281/zenodo.25287996](https://doi.org/10.5281/zenodo.25287996) · [Data guide](Data/README.md) · [Evaluation](evaluation/README.md) · [Results](results/README.md)
 
 | Paper term | Files under `Data/` | What they contain |
 | --- | --- | --- |
@@ -12,11 +12,11 @@ The paper calls the benchmark **HERO-QA**. The dataset is published as **Hero Da
 
 A **data segment** is a KG statement, a table row, or an infobox key–value pair. **Golden Evidence** consists of the segments verified as supporting a particular question’s answers. **Golden Evidence Data** contains the corresponding source records across questions. For example, a verified row supports an answer, while the corpus retains the entire table for context. The [data guide](Data/README.md#how-to-read-the-annotations) explains the release’s additional selectors and counts.
 
-[Hero Dataset V1.1.1 on Zenodo](https://zenodo.org/records/25254095) (DOI [10.5281/zenodo.25254095](https://doi.org/10.5281/zenodo.25254095)) adds 99 reviewed evidence links across 34 questions and removes 138 sources from $D_1$. The 500 questions, 665 answer items and original CompMix-IR splits (272 train, 82 dev, 146 test) are unchanged. Download all three V1.1.1 archives together, rebuild serialized corpora and indexes, and use fresh run and evaluation directories.
+The shared corpus contains 803,140 data segments from Wikidata and English Wikipedia. The questions retain their original CompMix-IR splits (272 train, 82 development and 146 test).
 
 ## Download the dataset
 
-Follow the [download and extraction instructions](Data/README.md#download-and-installation) to obtain:
+Download all three archives and verify their [SHA-256 checksums](Data/SHA256SUMS). Follow the [installation instructions](Data/README.md#download-and-installation) to create this directory structure.
 
 ```text
 Data/
@@ -34,7 +34,7 @@ To request the [English Wikipedia snapshot and historical Wikidata revisions](Da
 
 ## Run a baseline
 
-Each baseline combines a retriever and a generator. UniHGKR-base + FiD runs on the 228 original CompMix-IR dev and test questions in HERO-QA V1.1.1. Run all commands from the repository root.
+Each baseline combines a retriever and a generator. Compare all three on the 228 development and test questions. Run the commands from the repository root.
 
 | Baseline | Retriever | Generator | Instructions |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ Each baseline combines a retriever and a generator. UniHGKR-base + FiD runs on t
 
 The [reference environment](reproducibility/README.md) lists the RTX A6000 48 GB hardware, NVIDIA driver, CUDA components, and dependency versions used in our experiments. Use it to select compatible dependencies for your own hardware.
 
-The [V1.1.1 results](results/README.md) cover all three baselines on the [228 dev/test questions](results/dev-test.csv) and Naive RAG and BM25 + FiD on [all 500 questions](results/full-set.csv).
+The [baseline results](results/README.md) cover all three methods on the [228 dev/test questions](results/dev-test.csv) and two methods on [all 500 questions](results/full-set.csv).
 
 ## Evaluate predictions
 

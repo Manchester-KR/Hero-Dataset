@@ -46,7 +46,7 @@ The runner starts an isolated read-only session per attempt with web search disa
 
 ## Using the released corpus
 
-For a new experiment, point `ANNOTATION_CORPUS` at the directory containing `kg.jsonl`, `tables.jsonl` and `infoboxes.jsonl` from [Hero Dataset V1.1.1](https://zenodo.org/records/25254095). Set it before building the index and keep it set for the run. [corpus.py](corpus.py) builds a local index from these files. Use a new corpus directory when changing snapshots. Supply a JSON array or JSONL file of questions with unique numeric string IDs and nonempty question and domain strings.
+For a new experiment, point `ANNOTATION_CORPUS` at the directory containing `kg.jsonl`, `tables.jsonl` and `infoboxes.jsonl` from [HERO-QA v1.0.0](https://zenodo.org/records/25287996). Set it before building the index and keep it set for the run. [corpus.py](corpus.py) builds a local index from these files. Use a new corpus directory when changing snapshots. Supply a JSON array or JSONL file of questions with unique numeric string IDs and nonempty question and domain strings.
 
 The original annotation searched the Base Corpus $D_0$. The published Data Corpus $D$ is a selected subset. Search results can differ. The adapter uses local navigation references such as `#target=0`, `#row=0` and `#field=Language&occurrence=0`. These require mapping before use in the public evaluation format. The release also supports image-caption annotations outside this runner’s field selectors.
 

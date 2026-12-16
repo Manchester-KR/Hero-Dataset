@@ -1,8 +1,8 @@
 # HERO-QA data guide
 
-**[Hero Dataset V1.1.1](https://doi.org/10.5281/zenodo.25254095)** adds 99 reviewed question–evidence links across 34 questions and removes 138 sources from $D_1$ (82 KG statements, 27 tables and 29 infoboxes). All 1,747 sources in $D_E$ remain. $D_2$ and $D_3$ are unchanged. The 245 movie questions, 255 TV series questions, 665 answer items and original CompMix-IR splits are unchanged from [v1.1.0](https://doi.org/10.5281/zenodo.25135970).
+[HERO-QA v1.0.0](https://doi.org/10.5281/zenodo.25287996) contains 500 questions about movies (245) and television series (255), 665 human-verified answers and 803,140 data segments. Each question links to its supporting evidence.
 
-The dataset version is `1.1.1`. The on-disk format remains `1.1.0`. KG identity uses `canonical-v1`. Future compatible corrections will use `1.1.x`, compatible additions `1.x`, and breaking schema or benchmark changes a new major version.
+The three archives form a single dataset. Use the [SHA-256 checksums](SHA256SUMS) to verify the files before extraction. KG statements use the `canonical-v1` identity scheme.
 
 ## How to read the annotations
 
@@ -31,34 +31,34 @@ The snapshot dates describe source selection. Individual revisions may be older.
 
 ## Download and installation
 
-All three archives are available on [Zenodo](https://zenodo.org/records/25254095). Replace all three archives together when upgrading. Rebuild the serialized corpus and retrieval indexes, then use fresh prediction and evaluation directories. Previous results refer to a different corpus and evidence set.
+Download all three files from [Zenodo](https://zenodo.org/records/25287996).
 
 | Download | Local destination |
 | --- | --- |
-| [qa_pairs.jsonl.gz](https://zenodo.org/records/25254095/files/qa_pairs.jsonl.gz?download=1) | Decompress to `Data/qa_pairs.jsonl` |
-| [evidence_annotations.jsonl.gz](https://zenodo.org/records/25254095/files/evidence_annotations.jsonl.gz?download=1) | Decompress to `Data/evidence_annotations.jsonl` |
-| [data_repository.tar.gz](https://zenodo.org/records/25254095/files/data_repository.tar.gz?download=1) | Extract into `Data/` |
+| [qa_pairs.jsonl.gz](https://zenodo.org/records/25287996/files/qa_pairs.jsonl.gz?download=1) | Decompress to `Data/qa_pairs.jsonl` |
+| [evidence_annotations.jsonl.gz](https://zenodo.org/records/25287996/files/evidence_annotations.jsonl.gz?download=1) | Decompress to `Data/evidence_annotations.jsonl` |
+| [data_repository.tar.gz](https://zenodo.org/records/25287996/files/data_repository.tar.gz?download=1) | Extract into `Data/` |
 
 From the repository root, download and extract the files:
 
 ```bash
-mkdir -p Data outputs/downloads/v1.1.1
-curl --fail --location --output outputs/downloads/v1.1.1/qa_pairs.jsonl.gz 'https://zenodo.org/records/25254095/files/qa_pairs.jsonl.gz?download=1'
-curl --fail --location --output outputs/downloads/v1.1.1/evidence_annotations.jsonl.gz \
-  'https://zenodo.org/records/25254095/files/evidence_annotations.jsonl.gz?download=1'
-curl --fail --location --output outputs/downloads/v1.1.1/data_repository.tar.gz \
-  'https://zenodo.org/records/25254095/files/data_repository.tar.gz?download=1'
-(cd outputs/downloads/v1.1.1 && sha256sum -c ../../../Data/releases/v1.1.1/SHA256SUMS)
-gzip -dc outputs/downloads/v1.1.1/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
-gzip -dc outputs/downloads/v1.1.1/evidence_annotations.jsonl.gz > Data/evidence_annotations.jsonl
-tar -xzf outputs/downloads/v1.1.1/data_repository.tar.gz -C Data
+mkdir -p Data outputs/downloads/v1.0.0
+curl --fail --location --output outputs/downloads/v1.0.0/qa_pairs.jsonl.gz 'https://zenodo.org/records/25287996/files/qa_pairs.jsonl.gz?download=1'
+curl --fail --location --output outputs/downloads/v1.0.0/evidence_annotations.jsonl.gz \
+  'https://zenodo.org/records/25287996/files/evidence_annotations.jsonl.gz?download=1'
+curl --fail --location --output outputs/downloads/v1.0.0/data_repository.tar.gz \
+  'https://zenodo.org/records/25287996/files/data_repository.tar.gz?download=1'
+(cd outputs/downloads/v1.0.0 && sha256sum -c ../../../Data/SHA256SUMS)
+gzip -dc outputs/downloads/v1.0.0/qa_pairs.jsonl.gz > Data/qa_pairs.jsonl
+gzip -dc outputs/downloads/v1.0.0/evidence_annotations.jsonl.gz > Data/evidence_annotations.jsonl
+tar -xzf outputs/downloads/v1.0.0/data_repository.tar.gz -C Data
 ```
 
 QA and annotations must be JSONL files after decompression. The tar archive already contains its `data_repository/` directory, so extract it into `Data/` rather than `Data/data_repository/`.
 
 ## Local paths
 
-All JSONL files use UTF-8 with one JSON object per line. The versioned QA archive is included in Git. Extracted files and the two large archives remain local. `configs/runtime.yml` defaults to this `Data/` directory; custom roots must contain the same relative layout:
+All JSONL files use UTF-8 with one JSON object per line. The runtime configuration defaults to `Data/`. Custom roots must have the same relative layout.
 
 ```text
 Data/
@@ -151,7 +151,7 @@ A manually assigned table/infobox reference may not embed its parent ID; use the
 
 ## Collections and assignment boundary
 
-Each source record belongs to exactly one collection. The following counts come from the V1.1.1 release. The columns count records by **source type**. Each Wikidata record holds one statement, and Wikipedia records preserve whole structures.
+Each source record belongs to one collection. A KG record contains one statement. A Wikipedia record contains a complete table or infobox.
 
 | Collection label | Paper | Wikidata records | Table records | Infobox records | Total records |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -173,7 +173,7 @@ Collection membership is global. A record absent from one question’s reference
 
 Candidate screening operates on complete source records. KG statements are then canonicalized and assigned using the global collection priorities above:
 
-- **$D_1$** — Automatic annotation candidates that remain after screening for potential answer support. V1.1.1 removes the complete source when a reviewed statement, table row or infobox field provides support.
+- **$D_1$** — Automatic annotation candidates that remain after screening for potential answer support. The audit removes the complete source when a reviewed statement, table row or infobox field provides support.
 - **$D_2$** — BGE-M3 retrieves the top 100 chunks per rewritten question; complete source records are merged across 500 questions. GPT-6.1 Sol with Ultra reasoning screens the shared repository for direct, joint, or useful partial support and removes supporting source records globally.
 - **$D_3$** — Exclude previously selected/supporting source records, then per question uniformly sample 500 chunks without replacement with cosine similarity strictly below 0.3 and seed `20261126`. Restore complete source records, merge duplicates, and apply the same screening and global removal.
 

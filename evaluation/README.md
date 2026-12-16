@@ -1,12 +1,12 @@
 # HERO-QA evaluation
 
-Hero Dataset V1.1.1 retains the 500 questions, 665 answer items and split labels from v1.1.0. The evaluator recognizes the official V1.1.1 files by their combined SHA-256 fingerprint. The data format remains 1.1.0. Earlier v1.1.0 and v1.0.0 files remain readable. Use a fresh evaluation directory and Answer LLM cache for each release. The prediction file determines which questions are scored. Each submitted ID counts once, including explicit failures. Omitted IDs are excluded.
+The evaluator identifies [HERO-QA v1.0.0](https://doi.org/10.5281/zenodo.25287996) by the combined SHA-256 fingerprint of the five extracted files. Other inputs are labeled `custom`. Each submitted question ID counts once, including explicit failures. Omitted IDs are excluded.
 
 Install the [complete release](../Data/README.md#download-and-installation). The evaluator reads each question’s confirmed answers and Golden Evidence references from **QA Pairs**. It follows those references through **Evidence Annotations** to the **Data Corpus**. See the [file and selector guide](../Data/README.md#how-to-read-the-annotations).
 
 Keep three parts of a prediction separate. The **ranking** lists retrieved data segments. The **answer set** contains the predicted answers. **Citations** select the content offered as support. A correct answer can have insufficient support, and a retrieved record can contain both relevant and irrelevant content.
 
-For older predictions containing only `retrieved_record_ids`, [recover segment rankings](#recover-segment-rankings-from-archived-runs) from the original retrieval outputs. A table or infobox ID alone cannot identify a row or field. Use the same corpus version for export and scoring. See the [paper results](../results/README.md#scoring-protocol) for the separate filtering step used to rescore older runs on V1.1.1.
+If your predictions contain only `retrieved_record_ids`, [recover segment rankings](#recover-segment-rankings-from-archived-runs) from the original retrieval outputs. A table or infobox ID alone cannot identify a row or field.
 
 Run evaluation through `bash scripts/evaluate.sh`. Without `--answer-llm`, retrieval and Answer Set EM are computed without model calls; Answer LLM remains unevaluated. The evaluator and judge version values recorded in output metadata identify scoring protocols, not executable filenames.
 
@@ -22,7 +22,7 @@ Run evaluation through `bash scripts/evaluate.sh`. Without `--answer-llm`, retri
 | `answer_llm.py`, `judge.py`, `answer_llm_prompt.txt` | Joint answer-and-evidence judge, local/API backends, and reusable cache |
 | `summarize.py` | Per-run efficiency accounting |
 
-Run from the repository root after installing the baseline environment and dataset. Choose a new output directory when upgrading from earlier scoring versions. Keep the parent directory free of incompatible judge caches. For example:
+Run from the repository root after installing the baseline environment and dataset. Choose a new output directory for each run. Keep the parent directory free of incompatible judge caches. For example:
 
 ```bash
 bash scripts/evaluate.sh \
@@ -181,7 +181,7 @@ The script joins predictions by question ID with BM25 `details.jsonl`, UniHGKR `
 
 ## Evaluate the paper’s 228-question subset
 
-Keep the complete V1.1.1 data installed. Submit predictions for the same 82 dev and 146 test IDs for each method. Include explicit failure rows so every method has the same denominator. A 228-row prediction file can be scored directly with the standard command above. For a full run, first select the predictions by ID. Run this from the repository root with `run_dir` set to the baseline directory:
+Keep the complete dataset installed. Submit predictions for the same 82 dev and 146 test IDs for each method. Include explicit failure rows so every method has the same denominator. A 228-row prediction file can be scored directly with the standard command above. For a full run, first select the predictions by ID. Run this from the repository root with `run_dir` set to the baseline directory:
 
 ```bash
 python - "$run_dir" <<'PYTHON'

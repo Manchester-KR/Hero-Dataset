@@ -66,7 +66,7 @@ assert result['Answer Set EM'] == 1
 assert result['Answer LLM'] is None and summary['metrics']['Answer LLM'] is None
 assert summary['status'] == 'scored' and summary['answer_llm_status'] == 'not_evaluated'
 assert summary['retrieval_granularity'] == 'data_segment'
-assert summary['dataset_version'] == '1.0.0'
+assert summary['dataset_version'] == 'custom'
 assert summary['metrics']['Precision'] == summary['metrics']['Recall'] == 50
 assert summary['evaluator_version'] == 'hero-quality-scorer-v16'
 assert set(summary['metrics']) == set(summary['supported_metrics']) == {
@@ -183,13 +183,10 @@ qa = full_assets['samples']
 assert len(qa) == 500 and sum(len(sample['answers']) for sample in qa.values()) == 665
 context = full_assets['context']
 assert context['retrieval_granularity'] == 'data_segment'
-if context['dataset_version'] == '1.1.1':
-    assert context['gold_version'].endswith('v1.1.1')
-    assert context['data_format_version'] == '1.1.0'
-    assert sum(full_assets['segment_eligibility'].values()) == 803140
-    assert sum(len(g['relevant_segment_ids']) for g in full_assets['gold'].values()) == 3075
-else:
-    assert sum(full_assets['segment_eligibility'].values()) == 805697
+assert context['dataset_version'] == context['data_format_version'] == '1.0.0'
+assert context['gold_version'] == 'hero-qa-zenodo-25287996-v1.0.0'
+assert sum(full_assets['segment_eligibility'].values()) == 803140
+assert sum(len(g['relevant_segment_ids']) for g in full_assets['gold'].values()) == 3075
 assert all(item['relevant_segment_ids'] for item in full_assets['gold'].values())
 perfect = {qid: {'question_id': qid, 'retrieved_segment_ids': full_assets['gold'][qid]['relevant_segment_ids'],
                  'answers': list(reversed(sample['answers'])) + [sample['answers'][0]]}
