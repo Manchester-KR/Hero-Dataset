@@ -30,6 +30,8 @@ Data/
 
 The [data guide](Data/README.md) describes each file, its ID fields and its role in the benchmark. The [data license](Data/LICENSE.md) documents source attribution.
 
+To request the [English Wikipedia snapshot and historical Wikidata revisions](Data/README.md#source-snapshots) used to build the HERO-QA Base Corpus, please email Beiyu Xu at [beiyu.xu@postgrad.manchester.ac.uk](mailto:beiyu.xu@postgrad.manchester.ac.uk).
+
 ## Run a baseline
 
 Each baseline combines a retriever and a generator. UniHGKR-base + FiD runs on the 228 original CompMix-IR dev and test questions in HERO-QA V1.1.1. Run all commands from the repository root.
