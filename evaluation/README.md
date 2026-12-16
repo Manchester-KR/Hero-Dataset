@@ -16,7 +16,7 @@ Run evaluation through `bash scripts/evaluate.sh`. By default, retrieval and Ans
 | `segments.py` | Corpus eligibility and question-specific gold segment IDs |
 | `answer_matcher.py` | Strict answer-text extraction and normalization |
 | `run.py` | Evaluation CLI and optional AE-Match orchestration |
-| [`ae_match/`](ae_match/README.md) | Evidence rendering, local Qwen3.8-27B judge, [prompt](ae_match/prompt.txt) and decision caches |
+| [`ae_match/`](ae_match/README.md) | Evidence rendering, local Qwen3.8-27B judge, [prompt](ae_match/ae_match_judge_prompt.txt) and decision caches |
 | `summarize.py` | Per-run efficiency accounting |
 
 Run from the repository root after installing the baseline environment and dataset. Choose a new output directory for each run.
@@ -135,7 +135,7 @@ AE-Match requires an exact answer set **and** sufficient cited evidence. A misma
 
 The denominator is the same as for Answer Set EM. For example, Naive RAG matches 176 of the 228 dev/test answer sets. Of these, 158 pass the evidence check, so AE-Match is 158/228 (69.30%). For methods that cannot identify their supporting evidence, such as the two FiD baselines, omit `--ae-match` and report the metric as unavailable.
 
-See the [scoring procedure](ae_match/README.md) and [judge prompt](ae_match/prompt.txt) for evidence rendering, model checks, output labels and retries.
+See the [scoring procedure](ae_match/README.md) and [judge prompt](ae_match/ae_match_judge_prompt.txt) for evidence rendering, model checks, output labels and retries.
 
 ## Evaluate the paper’s 228-question subset
 

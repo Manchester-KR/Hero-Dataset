@@ -11,7 +11,7 @@ from .judge import adjudicate, load_judgments
 METRIC = 'AE-Match'
 VERSION = 'ae-match-v1'
 FORMAT_REMINDER = 'Return only one word in lowercase. Do not explain.'
-PROMPT = Path(__file__).with_name('prompt.txt')
+PROMPT = Path(__file__).with_name('ae_match_judge_prompt.txt')
 MODEL_SHA256 = '1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529'
 
 
