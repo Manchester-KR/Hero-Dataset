@@ -6,8 +6,6 @@ Install the [complete release](../Data/README.md#download-and-installation). The
 
 Keep three parts of a prediction separate. The **ranking** lists retrieved data segments. The **answer set** contains the predicted answers. **Citations** select the content offered as support. A correct answer can have insufficient support, and a retrieved record can contain both relevant and irrelevant content.
 
-If your predictions contain only `retrieved_record_ids`, [recover segment rankings](#recover-segment-rankings-from-archived-runs) from the original retrieval outputs. A table or infobox ID alone cannot identify a row or field.
-
 Run evaluation through `bash scripts/evaluate.sh`. By default, retrieval and Answer Set EM are computed without model calls. Add `--ae-match` to check cited evidence with Qwen3.8-27B for exact answer sets.
 
 ## Files and commands
@@ -16,7 +14,6 @@ Run evaluation through `bash scripts/evaluate.sh`. By default, retrieval and Ans
 | --- | --- |
 | `score.py` | Input validation, segment retrieval metrics and Answer Set EM |
 | `segments.py` | Corpus eligibility and question-specific gold segment IDs |
-| `export_segments.py` | Recover segment rankings from archived baseline hits or chunk coverage |
 | `answer_matcher.py` | Strict answer-text extraction and normalization |
 | `run.py` | Evaluation CLI and optional AE-Match orchestration |
 | [`ae_match/`](ae_match/README.md) | Evidence rendering, local Qwen3.8-27B judge, [prompt](ae_match/prompt.txt) and decision caches |
@@ -139,19 +136,6 @@ AE-Match requires an exact answer set **and** sufficient cited evidence. A misma
 The denominator is the same as for Answer Set EM. For example, Naive RAG matches 176 of the 228 dev/test answer sets. Of these, 158 pass the evidence check, so AE-Match is 158/228 (69.30%). For methods that cannot identify their supporting evidence, such as the two FiD baselines, omit `--ae-match` and report the metric as unavailable.
 
 See the [scoring procedure](ae_match/README.md) and [judge prompt](ae_match/prompt.txt) for evidence rendering, model checks, output labels and retries.
-
-## Recover segment rankings from archived runs
-
-New baseline runs already write `retrieved_segment_ids`. For an archive with predictions and the underlying retrieval outputs, activate the `Hero` environment and run the matching command from the repository root. Complete source IDs alone cannot recover the ranking. Choose a fresh output file.
-
-```bash
-python evaluation/export_segments.py --method bm25 --run-dir "$bm25_run" --output bm25-segments.jsonl
-python evaluation/export_segments.py --method unihgkr --run-dir "$unihgkr_run" --output unihgkr-segments.jsonl
-python evaluation/export_segments.py --method naive_rag --run-dir "$rag_run" \
-  --chunk-map "$index_dir/chunk_map.jsonl" --output rag-segments.jsonl
-```
-
-The script joins predictions by question ID with BM25 `details.jsonl`, UniHGKR `retrieval.jsonl` or Naive RAG `trace.jsonl`. It preserves answers, citations and status. For the paper’s Naive RAG configuration only, `--rebuild-bge-large` can replace `--chunk-map` when the original map is missing. This offline reconstruction uses the installed corpus (`--data-dir`, default `Data`) and the cached BGE-large tokenizer at revision `d4aa6901d3a41ba39fb536a557fa166f842b0e09`. It checks every retrieved chunk ID and source. Reconstructed boundaries cannot be independently confirmed without the original map. Pass the resulting JSONL to `--predictions` with a new output directory.
 
 ## Evaluate the paper’s 228-question subset
 
