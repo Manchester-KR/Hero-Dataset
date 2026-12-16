@@ -31,7 +31,7 @@ def main(argv=None):
     run.add_argument('--debug', action='store_true')
     run.add_argument('--limit', type=int)
     run.add_argument('--resume', action='store_true')
-    run.add_argument('--rank-k', type=int, default=50, help='Rank cutoff for Hit and MRR')
+    run.add_argument('--rank-k', type=int, default=50, help='Rank cutoff for Precision, Recall, Hit and MRR')
     run.add_argument('--skip-judge', action='store_true', help='Defer only the Answer LLM metric')
     run.add_argument('--answer-llm-backend', choices=['local', 'api'], default='local')
     run.add_argument('--answer-llm-config', type=Path, help='Local runtime YAML or API judge JSON')

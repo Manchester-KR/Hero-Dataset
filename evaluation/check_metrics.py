@@ -61,16 +61,16 @@ assert not errors
 summary, results = evaluate(submissions, assets)
 result = results[0]
 assert result['Hit@50'] == 1 and result['MRR@50'] == .5
-assert result['Precision'] == result['Recall'] == .5
+assert result['Precision@50'] == 1 / 50 and result['Recall@50'] == .5
 assert result['Answer Set EM'] == 1
 assert result['Answer LLM'] is None and summary['metrics']['Answer LLM'] is None
 assert summary['status'] == 'scored' and summary['answer_llm_status'] == 'not_evaluated'
 assert summary['retrieval_granularity'] == 'data_segment'
 assert summary['dataset_version'] == 'custom'
-assert summary['metrics']['Precision'] == summary['metrics']['Recall'] == 50
-assert summary['evaluator_version'] == 'hero-quality-scorer-v16'
+assert summary['metrics']['Precision@50'] == 2 and summary['metrics']['Recall@50'] == 50
+assert summary['evaluator_version'] == 'hero-quality-scorer-v17'
 assert set(summary['metrics']) == set(summary['supported_metrics']) == {
-    'Precision', 'Recall', 'Hit@50', 'MRR@50', 'Answer Set EM', 'Answer LLM'}
+    'Precision@50', 'Recall@50', 'Hit@50', 'MRR@50', 'Answer Set EM', 'Answer LLM'}
 assert 'pending_answer_pairs' not in summary
 
 noise = ['noise' + str(i) for i in range(50)]
@@ -81,16 +81,20 @@ assert not errors
 _, results = evaluate(submissions, assets)
 result = results[0]
 assert result['MRR@50'] == 1 / 50 and result['Hit@50'] == 1
-assert result['Precision'] == 2 / 51 and result['Recall'] == 1
+assert result['Precision@50'] == 1 / 50 and result['Recall@50'] == .5
 
 submissions, errors = validate_submissions([{**row, 'retrieved_segment_ids': noise + ['r1']}], assets)
 assert not errors
 _, results = evaluate(submissions, assets)
 result = results[0]
-assert result['Precision'] == 1 / 51 and result['Recall'] == .5
+assert result['Precision@50'] == result['Recall@50'] == 0
 assert result['Hit@50'] == result['MRR@50'] == 0
 
-# Check both sides of a cutoff beyond 100 without trimming the full ranking.
+_, [result] = evaluate(submissions, assets, k=100)
+assert result['Precision@100'] == 1 / 100 and result['Recall@100'] == .5
+assert result['Hit@100'] == 1 and result['MRR@100'] == 1 / 51
+
+# Exercise cutoffs before, at and after the relevant ranks, including a short list.
 long_list = [f'item{i}' for i in range(120)] + ['r1', 'r2']
 assets['segment_eligibility'].update(dict.fromkeys(long_list, True))
 long_rows, errors = validate_submissions([{**row, 'retrieved_segment_ids': long_list}], assets)
@@ -99,8 +103,9 @@ for k in (1, 120, 121, 200):
     report, [item] = evaluate(long_rows, assets, k)
     assert report['rank_cutoff'] == k
     assert set(report['metrics']) == set(report['supported_metrics']) == {
-        'Precision', 'Recall', f'Hit@{k}', f'MRR@{k}', 'Answer Set EM', 'Answer LLM'}
-    assert item['Precision'] == 2 / 122 and item['Recall'] == 1
+        f'Precision@{k}', f'Recall@{k}', f'Hit@{k}', f'MRR@{k}', 'Answer Set EM', 'Answer LLM'}
+    hits = int(k >= 121) + int(k >= 122)
+    assert item[f'Precision@{k}'] == hits / k and item[f'Recall@{k}'] == hits / 2
     assert item[f'Hit@{k}'] == int(k >= 121)
     assert item[f'MRR@{k}'] == (1 / 121 if k >= 121 else 0)
 for k in (0, -1, 1.5, True):
@@ -124,17 +129,17 @@ submissions, errors = validate_submissions([
     {'question_id': 'empty', 'retrieved_segment_ids': []}], macro_assets)
 assert not errors
 macro_summary, macro_results = evaluate(submissions, macro_assets)
-assert macro_summary['metrics']['Precision'] == 100 * (1 + .25 + 0) / 3
-assert macro_summary['metrics']['Recall'] == 50
-assert macro_summary['metrics']['Precision'] != 100 * 2 / 5
-assert macro_summary['metrics']['Recall'] != 100 * 2 / 6
-assert all(macro_results[2][name] == 0 for name in ('Precision', 'Recall', 'Hit@50', 'MRR@50'))
+assert macro_summary['metrics']['Precision@50'] == 100 * (1 / 50 + 1 / 50 + 0) / 3
+assert macro_summary['metrics']['Recall@50'] == 50
+assert macro_summary['metrics']['Precision@50'] != 100 * 2 / 5
+assert macro_summary['metrics']['Recall@50'] != 100 * 2 / 6
+assert all(macro_results[2][name] == 0 for name in ('Precision@50', 'Recall@50', 'Hit@50', 'MRR@50'))
 
 for status in ('failed', 'timeout', 'refused'):
     _, results = evaluate({'q': {**row, 'status': status}}, assets)
     result = results[0]
     assert result['MRR@50'] == .5 and result['Hit@50'] == 1
-    assert result['Precision'] == result['Recall'] == .5
+    assert result['Precision@50'] == 1 / 50 and result['Recall@50'] == .5
     assert result['Answer Set EM'] == result['Answer LLM'] == 0
 for invalid in ([], [row, row], [{"question_id": "unknown"}]):
     assert validate_submissions(invalid, assets)[1]
@@ -166,7 +171,7 @@ for answers in ([], ['', '---'], [{'label': 'wrong', 'canonical_id': 'Q30'}]):
 duplicates, errors = validate_submissions([{**row, 'retrieved_segment_ids': ['other', 'other', 'r1']}], assets)
 assert not errors
 _, [deduplicated] = evaluate(duplicates, assets, k=2)
-assert deduplicated['MRR@2'] == deduplicated['Precision'] == .5
+assert deduplicated['MRR@2'] == deduplicated['Precision@2'] == .5
 citation = {'source_record_id': 'r2', 'selector': {'unit': 'statement'}}
 _, errors = validate_submissions([{**row, 'citations': [
     {'source_record_id': 'r1', 'selector': {'unit': 'statement_target', 'target_index': 0}}]}], assets)
@@ -196,7 +201,11 @@ assert not errors
 full_summary, results = evaluate(submissions, full_assets)
 assert full_summary['questions'] == 500
 assert all(full_summary['metrics'][name] == 100
-           for name in ('Precision', 'Recall', 'Hit@50', 'MRR@50', 'Answer Set EM'))
+           for name in ('Hit@50', 'MRR@50', 'Answer Set EM'))
+for result in results:
+    n = result['gold_segments']
+    assert result['Precision@50'] == min(n, 50) / 50
+    assert result['Recall@50'] == min(n, 50) / n
 assert all(result['Answer Set EM'] == 1 for result in results)
 assert full_summary['metrics']['Answer LLM'] is None
 assert answer_scores('7435', ['5580 seconds'], full_assets)['Answer Set EM'] == 0
@@ -307,4 +316,4 @@ for incomplete in (traces[:2], [{key: value for key, value in traces[0].items() 
     assert all(value is None for value in unknown['metrics']['LLM Tokens per Question'].values())
     assert unknown['metrics']['LLM Calls per Question'] is unknown['metrics']['LLM Generation Time per Question'] is None
 
-print('PASS: full-return macro Precision/Recall, configurable Hit/MRR cutoffs, strict answer sets, all 500 QA answers, citations, and successful-generation efficiency.')
+print('PASS: shared top-K macro Precision/Recall/Hit/MRR, strict answer sets, all 500 QA answers, citations, and successful-generation efficiency.')

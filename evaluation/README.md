@@ -78,10 +78,12 @@ This also summarizes generation efficiency. `--data-dir` selects the corpus loca
 Use `--k` (alias `--rank-k`) with any positive integer on either evaluation entry point. The default is 50. For example:
 
 ```bash
-bash scripts/evaluate.sh --run-dir outputs/runs/my-run --k 10
+bash scripts/evaluate.sh --run-dir outputs/runs/my-run --k 100
 ```
 
-This reports `Hit@10` and `MRR@10` in `metrics_k10/`. The default cutoff uses `metrics/`. For standalone predictions, choose a different `--output-dir` for each cutoff. The summary and evaluation manifest record `rank_cutoff`. If the ranking is shorter than K, all available ranks count. Changing K does not rerun retrieval, change generator inputs, or truncate Precision and Recall.
+This reports `Precision@100`, `Recall@100`, `Hit@100` and `MRR@100` in `metrics_k100/`. The default cutoff uses `metrics/`. For standalone predictions, choose a different `--output-dir` for each cutoff. The summary and evaluation manifest record `rank_cutoff`. Changing K only affects retrieval scores. It does not rerun retrieval or change the evidence used for answer generation or judging.
+
+Starting with scorer v17, the JSON keys `Precision@K` and `Recall@K` replace the full-list `Precision` and `Recall` keys from v16. Use a fresh output directory when rescoring earlier predictions.
 
 ## Inputs
 
@@ -133,14 +135,14 @@ For each question, follow its `evidence_refs` through `gold_units[].ref` to the 
 
 Apply the same eligibility rules to gold and retrieval. Keep each KG statement, each table row with at least one nonblank cell `text`, and each `normal` infobox row with both nonblank `field` and `value`. Ignore known ineligible units such as empty rows, headings and image captions. For the ranked list $R$, keep each eligible ID at its first occurrence without backfilling from later retrieval candidates. Apply the rank cutoff **after** filtering and deduplication.
 
-For example, suppose only row 2 of table T is relevant. Returning rows 0, 0 and 2 gives two distinct segments. Precision is 1/2, Recall is 1, Hit@1 is 0 and MRR@2 is 1/2. Retrieving only row 0 earns no credit, even if the generator reads all of T.
+For example, suppose only row 2 of table T is relevant. Returning rows 0, 0 and 2 gives two distinct segments. At K = 1, all four retrieval scores are zero. At K = 2, Precision@2 is 1/2, Recall@2 and Hit@2 are 1, and MRR@2 is 1/2. Retrieving only row 0 earns no credit, even if the generator reads all of T.
 
 Compute each metric per question and report its macro-average over submitted IDs as a percentage. An empty ranking scores zero on all four retrieval metrics.
 
 | Metric | Per-question definition |
 | --- | --- |
-| Precision | Number of relevant segments in all of $R$ divided by the length of $R$ |
-| Recall | Number of relevant segments in all of $R$ divided by the size of $G$, or zero if $G$ is empty |
+| Precision@K | Number of relevant segments in the first K ranks of $R$ divided by K. Missing ranks count as nonrelevant. |
+| Recall@K | Number of relevant segments in the first K ranks of $R$ divided by the size of $G$, or zero if $G$ is empty |
 | Hit@K | 1 if a relevant segment appears within the first K ranks, otherwise 0 |
 | MRR@K | Reciprocal of the first relevant rank (starting at 1) within the first K ranks, otherwise 0 |
 | Answer Set EM | 1 if normalized predicted and confirmed answer sets are equal, otherwise 0 |

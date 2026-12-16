@@ -41,13 +41,14 @@ submissions, errors = validate_submissions([row], assets)
 assert not errors
 _, [result] = evaluate(submissions, assets, k=2)
 assert (result['retrieved_segments'], result['gold_segments']) == (4, 2)
-assert result['Precision'] == result['MRR@2'] == .5
-assert result['Recall'] == result['Hit@2'] == result['Answer Set EM'] == 1
+assert result['Precision@2'] == result['MRR@2'] == .5
+assert result['Recall@2'] == .5
+assert result['Hit@2'] == result['Answer Set EM'] == 1
 _, [result] = evaluate(submissions, assets, k=1)
 assert result['Hit@1'] == result['MRR@1'] == 0
-assert result['Recall'] == 1
+assert result['Precision@1'] == result['Recall@1'] == 0
 _, [result] = evaluate({'q': {**row, 'retrieved_segment_ids': [caption, blank]}}, assets)
-assert all(result[key] == 0 for key in ('Precision', 'Recall', 'Hit@50', 'MRR@50'))
+assert all(result[key] == 0 for key in ('Precision@50', 'Recall@50', 'Hit@50', 'MRR@50'))
 for invalid in ('kg', ['table@occ2'], ['table@occ2#row=3'], ['info#field=A%2FB&occurrence=4'], [None]):
     assert validate_submissions([{**row, 'retrieved_segment_ids': invalid}], assets)[1]
 assert validate_submissions([{'question_id': 'q', 'ranking': ['table@occ2']}], assets)[1]

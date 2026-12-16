@@ -118,7 +118,7 @@ Faiss `IndexFlatIP` searches one logical dense index combining all three source 
 
 The experiment's **K is the number of chunks used to select generator evidence**, with supported values `5, 10, 20, 30, 40, 50, 60, 70, 80, 100`. Selected chunks restore their complete parent records, deduplicated in first-hit order, with no backfill. For scoring, `retrieved_segment_ids` concatenates the primary `coverage[].unit_id` entries of the top chunks in retrieval order. Within a chunk, segments follow their original source order. Text copied solely for overlap adds no units. Fragments of the same row keep one ID, and other rows restored for generation earn no retrieval credit.
 
-The evaluator keeps the first occurrence of each eligible segment. A chunk can yield multiple segments, so the number of scored segments can exceed the chunk count. The order within a chunk can affect Hit and MRR. Precision and Recall use all ranked segments. Set the Hit and MRR cutoff with `--rank-k` on the run command or `--k` on `scripts/evaluate.sh` (default 50). Keep the index’s `chunk_map.jsonl` for reproducibility.
+The evaluator keeps the first occurrence of each eligible segment. A chunk can yield multiple segments, so the number of scored segments can exceed the chunk count. The order within a chunk can affect all four retrieval metrics. Set the shared cutoff for Precision, Recall, Hit and MRR with `--rank-k` on the run command or `--k` on `scripts/evaluate.sh` (default 50). Keep the index’s `chunk_map.jsonl` for reproducibility.
 
 ## Generator settings
 

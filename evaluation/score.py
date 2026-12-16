@@ -19,19 +19,19 @@ DATASET_VERSION = '1.0.0'
 REVIEWED_FINGERPRINT = '796b254d55bf4e9a756f269213ad9c18cf52f3928707cc3ee29df47c91a536d8'
 DATA_FORMAT_VERSION = '1.0.0'
 GOLD_VERSION = 'hero-qa-zenodo-25287996-v1.0.0'
-VERSION = 'hero-quality-scorer-v16'
+VERSION = 'hero-quality-scorer-v17'
 DEFAULT_K = 50
 
 
 def metric_names(k):
     if type(k) is not int or k < 1:
         raise ValueError('rank cutoff K must be a positive integer')
-    return (f'MRR@{k}', f'Hit@{k}', 'Precision', 'Recall', 'Answer Set EM', 'Answer LLM')
+    return (f'MRR@{k}', f'Hit@{k}', f'Precision@{k}', f'Recall@{k}', 'Answer Set EM', 'Answer LLM')
 
 
 def add_rank_argument(parser):
     parser.add_argument('--k', '--rank-k', type=int, default=DEFAULT_K,
-                        help='Positive rank cutoff for Hit and MRR only (default: 50)')
+                        help='Positive rank cutoff for Precision, Recall, Hit and MRR (default: 50)')
 
 
 METRICS = metric_names(DEFAULT_K)
@@ -312,10 +312,11 @@ def evaluate(submissions, assets, k=DEFAULT_K):
         ranking = list(dict.fromkeys(uid for uid in row.get('retrieved_segment_ids', []) if eligible[uid]))
         positives = set(gold['relevant_segment_ids'])
         result.update(retrieved_segments=len(ranking), gold_segments=len(positives))
-        hits = sum(uid in positives for uid in ranking)
-        result['Precision'] = hits / len(ranking) if ranking else 0
-        result['Recall'] = hits / len(positives) if positives else 0
-        first = next((i for i, uid in enumerate(ranking[:k], 1) if uid in positives), None)
+        top_k = ranking[:k]
+        hits = sum(uid in positives for uid in top_k)
+        result[f'Precision@{k}'] = hits / k
+        result[f'Recall@{k}'] = hits / len(positives) if positives else 0
+        first = next((i for i, uid in enumerate(top_k, 1) if uid in positives), None)
         result[f'Hit@{k}'] = int(first is not None)
         result[f'MRR@{k}'] = 1 / first if first else 0
         if status == 'completed':

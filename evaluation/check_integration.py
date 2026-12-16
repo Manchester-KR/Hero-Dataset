@@ -45,7 +45,7 @@ async def check():
         with patch.object(run, 'load_assets', return_value=assets), patch.object(judge, 'make_generator') as make:
             result = await run.evaluate_predictions(predictions, directory / 'offline')
             assert result['metrics']['Answer Set EM'] == 0
-            assert result['metrics']['Precision'] == result['metrics']['Recall'] == 50
+            assert result['metrics']['Precision@50'] == 1 and result['metrics']['Recall@50'] == 50
             assert result['metrics']['Hit@50'] == result['metrics']['MRR@50'] == 50
             assert set(result['metrics']) == set(score.METRICS)
             assert result['metrics']['Answer LLM'] is None
@@ -54,6 +54,8 @@ async def check():
                                            '--output-dir', str(directory / 'custom'), '--k', '7']), redirect_stdout(io.StringIO()):
                 assert await run.main_async() == 0
             custom = json.loads((directory / 'custom/summary.json').read_text())
+            assert custom['metrics']['Precision@7'] == 100 * (1 / 7) / 2
+            assert custom['metrics']['Recall@7'] == 50
             assert custom['metrics']['Hit@7'] == custom['metrics']['MRR@7'] == 50
             assert json.loads((directory / 'custom/run_manifest.json').read_text())['rank_cutoff'] == 7
             try:
