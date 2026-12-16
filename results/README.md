@@ -1,4 +1,16 @@
-# HERO-QA V1.1.1 evaluation matrix for all 500 questions
+# HERO-QA V1.1.1 baseline results
+
+## Paper results on 228 questions
+
+[Download the dev/test results (CSV)](dev-test.csv). All three methods use the same 82 development and 146 test questions. Scores are macro-averaged percentages.
+
+| Method | Precision | Recall | Hit@50 | MRR@50 | Answer Set EM | Answer LLM |
+|---|---:|---:|---:|---:|---:|---:|
+| Naive RAG | 1.13 | 86.68 | 94.30 | 54.64 | 77.19 | 92.44 |
+| BM25 + FiD | 1.77 | 42.75 | 64.91 | 32.74 | 29.82 | — |
+| UniHGKR-base + FiD | 4.65 | 86.06 | 99.56 | 89.37 | 40.79 | — |
+
+## Supplementary results on 500 questions
 
 [Download the full evaluation matrix (CSV)](full-set.csv)
 
@@ -15,9 +27,9 @@ Scores are macro-averaged percentages. Retrieval and Answer Set EM include all 5
 
 We rescored archived top-100 runs against [V1.1.1](https://zenodo.org/records/25254095). We removed withdrawn records from the rankings and citations, preserved the order of the remaining results and kept the original answers. We did not refill the rankings or rerun generation.
 
-The matrix follows the paper’s **data segment** protocol. The [public evaluator](../evaluation/README.md#quality-metrics) uses source records, so its retrieval scores have a different unit. For each question, we expand whole-table annotations into nonempty rows, exclude image captions and keep only KG statements, nonempty table rows and normal infobox fields with nonblank keys and values. Precision and Recall use all distinct eligible segments in first-occurrence order. Hit and MRR use the first 50.
+Both tables and the [public evaluator](../evaluation/README.md#quality-metrics) use the paper’s **data segment** protocol. Follow the [dev/test instructions](../evaluation/README.md#evaluate-the-papers-228-question-subset) to select the paper’s question IDs. For each question, we expand whole-table annotations into nonempty rows, exclude image captions and keep only KG statements, nonempty table rows and normal infobox fields with nonblank keys and values. Precision and Recall use all distinct eligible segments in first-occurrence order. Hit and MRR use the first 50.
 
-BM25 uses the ranked evidence after reader-input deduplication. Naive RAG uses ranked chunks and the original source order within each chunk. We reconstructed primary chunk coverage from the earlier corpus with the BGE-large tokenizer, a 512-token budget, a 100-token cell limit and 10% overlap. The original chunk map was unavailable for direct comparison.
+BM25 uses the ranked evidence after reader-input deduplication. UniHGKR uses the segment IDs in retrieval order. Naive RAG uses ranked chunks and the original source order within each chunk. We reconstructed primary chunk coverage from the earlier corpus with the BGE-large tokenizer, a 512-token budget, a 100-token cell limit and 10% overlap. The original chunk map was unavailable for direct comparison.
 
 ## Generation cost per question
 

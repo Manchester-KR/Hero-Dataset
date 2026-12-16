@@ -62,9 +62,6 @@ def load_config(runtime=None, experiment=None, seed=None):
         method['execution']['run_seed'] = seed
     if type(method['execution']['run_seed']) is not int or method['execution']['run_seed'] < 0:
         raise ValueError('seed must be a nonnegative integer')
-    depth = method['retrieval'].get('evaluation_parent_k', 100)
-    if depth is not None and (type(depth) is not int or depth < 1):
-        raise ValueError('evaluation_parent_k must be a positive integer or null')
     if method['retrieval']['chunk_k'] not in method['retrieval']['chunk_k_values']:
         raise ValueError('unsupported chunk_k')
     if method['execution']['generation_concurrency'] != 1:

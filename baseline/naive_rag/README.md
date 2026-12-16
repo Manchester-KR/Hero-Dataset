@@ -116,7 +116,9 @@ BGE Large uses CLS pooling, float32 computation and vectors, L2 normalization, a
 
 Faiss `IndexFlatIP` searches one logical dense index combining all three source types. GPU segments are searched exhaustively and their results merged. Equal-score ordering follows the backend result order.
 
-The experiment's **K is the number of chunks used to select generator evidence**, with supported values `5, 10, 20, 30, 40, 50, 60, 70, 80, 100`. Selected chunks restore their complete parent records, deduplicated in first-hit order, with no backfill. The returned ranking orders distinct sources by their highest chunk score. Set `retrieval.evaluation_parent_k` in the experiment YAML to any positive depth (default 100) or `null` for all sources. Additional evaluation candidates do not enter the generator context. Precision and Recall use the complete returned ranking as a set; only Hit and MRR apply the evaluator's cutoff. Set it with `--rank-k` on the run command or `--k` on `scripts/evaluate.sh` (default 50).
+The experiment's **K is the number of chunks used to select generator evidence**, with supported values `5, 10, 20, 30, 40, 50, 60, 70, 80, 100`. Selected chunks restore their complete parent records, deduplicated in first-hit order, with no backfill. For scoring, `retrieved_segment_ids` concatenates the primary `coverage[].unit_id` entries of the top chunks in retrieval order. Within a chunk, segments follow their original source order. Text copied solely for overlap adds no units. Fragments of the same row keep one ID, and other rows restored for generation earn no retrieval credit.
+
+The evaluator keeps the first occurrence of each eligible segment. A chunk can yield multiple segments, so the number of scored segments can exceed the chunk count. The order within a chunk can affect Hit and MRR. Precision and Recall use all ranked segments. Set the Hit and MRR cutoff with `--rank-k` on the run command or `--k` on `scripts/evaluate.sh` (default 50). Keep the index’s `chunk_map.jsonl` for reproducibility.
 
 ## Generator settings
 
@@ -159,7 +161,7 @@ Pass `--backend openai_api` and set the environment variable named by `generatio
 | `run_manifest.json` | Effective configuration, index metadata, prompt assets, and question order |
 | `runtime.json` | Generator identity, embedding settings, and hardware |
 | `logs/attempts.jsonl` | Durable request and question journal |
-| `predictions.jsonl` | Answers, citations, status, and ranked source record IDs |
+| `predictions.jsonl` | Answers, citations, status, and ranked `retrieved_segment_ids` |
 | `trace.jsonl` | Visible source content and generation attempts with usage and timing |
 | `efficiency.json` | Mean input tokens, output tokens, calls, and generation seconds per question |
 | `metrics/` (K=50) or `metrics_kK/` (e.g. `metrics_k10/`) | Quality summary and per-question scores |

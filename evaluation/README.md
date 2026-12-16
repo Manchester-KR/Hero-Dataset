@@ -4,7 +4,9 @@ Hero Dataset V1.1.1 retains the 500 questions, 665 answer items and split labels
 
 Install the [complete release](../Data/README.md#download-and-installation). The evaluator reads each question’s confirmed answers and Golden Evidence references from **QA Pairs**. It follows those references through **Evidence Annotations** to the **Data Corpus**. See the [file and selector guide](../Data/README.md#how-to-read-the-annotations).
 
-Keep three parts of a prediction separate. The **ranking** lists retrieved source records. The **answer set** contains the predicted answers. **Citations** select the content offered as support. A correct answer can have insufficient support, and a retrieved record can contain both relevant and irrelevant content.
+Keep three parts of a prediction separate. The **ranking** lists retrieved data segments. The **answer set** contains the predicted answers. **Citations** select the content offered as support. A correct answer can have insufficient support, and a retrieved record can contain both relevant and irrelevant content.
+
+For older predictions containing only `retrieved_record_ids`, [recover segment rankings](#recover-segment-rankings-from-archived-runs) from the original retrieval outputs. A table or infobox ID alone cannot identify a row or field. Use the same corpus version for export and scoring. See the [paper results](../results/README.md#scoring-protocol) for the separate filtering step used to rescore older runs on V1.1.1.
 
 Run evaluation through `bash scripts/evaluate.sh`. Without `--answer-llm`, retrieval and Answer Set EM are computed without model calls; Answer LLM remains unevaluated. The evaluator and judge version values recorded in output metadata identify scoring protocols, not executable filenames.
 
@@ -12,7 +14,9 @@ Run evaluation through `bash scripts/evaluate.sh`. Without `--answer-llm`, retri
 
 | File | Purpose |
 | --- | --- |
-| `score.py` | Input validation, source record retrieval metrics and Answer Set EM |
+| `score.py` | Input validation, segment retrieval metrics and Answer Set EM |
+| `segments.py` | Corpus eligibility and question-specific gold segment IDs |
+| `export_segments.py` | Recover segment rankings from archived baseline hits or chunk coverage |
 | `answer_matcher.py` | Strict answer-text extraction and normalization |
 | `run.py` | Evaluation CLI and optional Answer LLM orchestration |
 | `answer_llm.py`, `judge.py`, `answer_llm_prompt.txt` | Joint answer-and-evidence judge, local/API backends, and reusable cache |
@@ -84,12 +88,12 @@ This reports `Hit@10` and `MRR@10` in `metrics_k10/`. The default cutoff uses `m
 JSONL contains one question per line. IDs must be strings; omitted `status` defaults to `completed`, and omitted arrays default to empty.
 
 ```json
-{"question_id":"9","status":"completed","retrieved_record_ids":["kg:sha256:a622d12347e7c8f9352a9e45bf9263df69727dd3a54d4bc63a42bdf325f71c22"],"answers":["English"],"citations":[{"source_record_id":"kg:sha256:a622d12347e7c8f9352a9e45bf9263df69727dd3a54d4bc63a42bdf325f71c22","selector":{"unit":"statement"}}]}
+{"question_id":"9","status":"completed","retrieved_segment_ids":["kg:sha256:a622d12347e7c8f9352a9e45bf9263df69727dd3a54d4bc63a42bdf325f71c22"],"answers":["English"],"citations":[{"source_record_id":"kg:sha256:a622d12347e7c8f9352a9e45bf9263df69727dd3a54d4bc63a42bdf325f71c22","selector":{"unit":"statement"}}]}
 ```
 
 This example cites the released original-language statement for Encanto. This single row is a valid submission. Empty files, duplicate question IDs and unknown question IDs are rejected.
 
-- `retrieved_record_ids`: unique corpus IDs in ranked order. Use the KG statement’s `record_uid` and complete table/infobox `evidence_id`, retaining suffixes such as `@occ`. Invalid IDs or duplicate ranks reject the submission; ranks are not repaired.
+- `retrieved_segment_ids` lists the serializer’s `unit_id` strings in rank order, with no length limit. A missing or empty list scores zero for retrieval. Invalid IDs and unknown submission fields reject the file. Complete table or infobox IDs alone cannot identify a segment.
 - `answers`: independent answer texts, supplied as strings or answer objects. Answer Set EM compares their text with confirmed answer labels; IDs do not establish aliases.
 - `answer_text`: optional complete final answer string for Answer LLM. If absent, the evaluator renders `answers`. It does not change Answer Set EM. Do not include reasoning text.
 - `citations`: source IDs with valid fine-grained selectors, without a count limit. They need not occur in the ranking. Their actual contents are resolved and supplied to the Answer LLM judge, which decides support jointly with answer correctness, including when no citations were supplied.
@@ -97,7 +101,21 @@ This example cites the released original-language statement for Encanto. This si
 
 Failures must remain structurally valid. The baseline retains legal rankings and writes empty answer/citation arrays on failure.
 
-Selectors use zero-based positions:
+### Segment IDs
+
+Preserve the full source ID, including any `@occ` suffix. Use these forms, with zero-based coordinates.
+
+| Source | Segment ID | Example |
+| --- | --- | --- |
+| KG | `record_uid` of the statement | The `kg:sha256:…` ID in the example above |
+| Table | `<evidence_id>#row=<row_index>` | `table:101407:1278672340:0#row=0` |
+| Infobox | `<evidence_id>#field=<encoded_field>&occurrence=<field_occurrence>` | `info:62975109:1280037512:0#field=Language&occurrence=0` |
+
+For tables, index the stored `rows` array, excluding headers. For infoboxes, encode the original field with Python’s `urllib.parse.quote(field, safe="")`. Count previous rows with exactly the same field name, including headings and empty values, before filtering. For example, the second occurrence of `A/B` uses `#field=A%2FB&occurrence=1`. Equal text at different coordinates represents different segments.
+
+### Citation selectors
+
+Citations use a source ID and a separate selector. Positions are zero-based.
 
 | Source | Selector |
 | --- | --- |
@@ -111,24 +129,26 @@ Use a whole-table citation only when the model saw the complete table. Retain th
 
 ## Quality metrics
 
-The paper defines retrieval relevance for **data segments** in $E_g(q)$, including KG statements, table rows, and infobox key–value pairs. The [released scorer](score.py) evaluates **source records**. For each question it resolves the verified references to distinct `source_record_id` values. These are the relevant records for that question. The global `golden_evidence` collection alone cannot determine relevance.
+For each question, follow its `evidence_refs` through `gold_units[].ref` to the annotated source ID and selector. [segments.py](segments.py) expands whole-table annotations to all eligible data rows and unions the selected segments into the gold set $G$. Multiple references to the same segment count once. Collection membership alone cannot establish relevance.
 
-For example, if two verified rows belong to the same table, the released scorer counts one relevant record. Retrieving that table earns one hit even if the system never cites either row. Use the same scoring unit when comparing results.
+Apply the same eligibility rules to gold and retrieval. Keep each KG statement, each table row with at least one nonblank cell `text`, and each `normal` infobox row with both nonblank `field` and `value`. Ignore known ineligible units such as empty rows, headings and image captions. For the ranked list $R$, keep each eligible ID at its first occurrence without backfilling from later retrieval candidates. Apply the rank cutoff **after** filtering and deduplication.
 
-Each metric is computed per question, averaged across submitted IDs and reported as a percentage. Precision and Recall use all returned records. Hit and MRR use the first K. An empty ranking scores zero on all four retrieval metrics.
+For example, suppose only row 2 of table T is relevant. Returning rows 0, 0 and 2 gives two distinct segments. Precision is 1/2, Recall is 1, Hit@1 is 0 and MRR@2 is 1/2. Retrieving only row 0 earns no credit, even if the generator reads all of T.
 
-| Family | Columns | Per-question definition |
-| --- | --- | --- |
-| Precision | `Precision` | Relevant records in the complete returned set divided by the returned-record count; 0 for an empty return |
-| Recall | `Recall` | Relevant records in the complete returned set divided by the number of relevant records for this question; 0 for an empty return |
-| Hit | `Hit@K` | 1 if any of the first K returned records is relevant; otherwise 0 |
-| MRR | `MRR@K` | Reciprocal rank of the first relevant record within the first K returned records; otherwise 0 |
-| Answer Set EM | `Answer Set EM` | 1 when normalized predicted and confirmed answer sets are equal; otherwise 0 |
-| Answer LLM | `Answer LLM` | Complete answer matches all confirmed answers AND the cited evidence supports every answer under the question's conditions: 1; either check fails: 0 |
+Compute each metric per question and report its macro-average over submitted IDs as a percentage. An empty ranking scores zero on all four retrieval metrics.
 
-Retrieval metrics measure agreement with verified references. Other records may also support an answer. The annotations do not specify which combinations of segments are sufficient, so the evaluator does not report Sufficiency or Grounded EM.
+| Metric | Per-question definition |
+| --- | --- |
+| Precision | Number of relevant segments in all of $R$ divided by the length of $R$ |
+| Recall | Number of relevant segments in all of $R$ divided by the size of $G$, or zero if $G$ is empty |
+| Hit@K | 1 if a relevant segment appears within the first K ranks, otherwise 0 |
+| MRR@K | Reciprocal of the first relevant rank (starting at 1) within the first K ranks, otherwise 0 |
+| Answer Set EM | 1 if normalized predicted and confirmed answer sets are equal, otherwise 0 |
+| Answer LLM | 1 if the complete answer matches all confirmed answers and citations support every answer under the question’s conditions, otherwise 0 |
 
-### Strict### Strict Answer Set EM normalization
+The annotations do not specify which combinations of segments are sufficient, so the evaluator does not report Sufficiency or Grounded EM. See the [baseline results](../results/README.md) for the mapping from native retrieval units to ranked segments.
+
+### Strict Answer Set EM normalization
 
 Normalization applies Unicode NFC, casefold, whitespace collapse, and trimming to each answer text. All punctuation and symbols are preserved. Compare sets: answer order and duplicate normalized texts do not matter, and normalized-empty items are ignored.
 
@@ -146,9 +166,22 @@ Only `equivalent` and `different` are accepted. Other outputs, including `uncert
 
 Cached decisions are bound to the question, complete prediction fields, confirmed answers, selected citation contents, dataset, prompt, backend, model, and runtime configuration. A mismatched context is rejected. Compare Answer LLM results only with the same evaluator version and judge configuration. Only judge context and binary decisions are cached; judge calls, tokens, time, and cost statistics are not logged.
 
+## Recover segment rankings from archived runs
+
+New baseline runs already write `retrieved_segment_ids`. For an archive with predictions and the underlying retrieval outputs, activate the `Hero` environment and run the matching command from the repository root. Complete source IDs alone cannot recover the ranking. Choose a fresh output file.
+
+```bash
+python evaluation/export_segments.py --method bm25 --run-dir "$bm25_run" --output bm25-segments.jsonl
+python evaluation/export_segments.py --method unihgkr --run-dir "$unihgkr_run" --output unihgkr-segments.jsonl
+python evaluation/export_segments.py --method naive_rag --run-dir "$rag_run" \
+  --chunk-map "$index_dir/chunk_map.jsonl" --output rag-segments.jsonl
+```
+
+The script joins predictions by question ID with BM25 `details.jsonl`, UniHGKR `retrieval.jsonl` or Naive RAG `trace.jsonl`. It preserves answers, citations and status. For the paper’s Naive RAG configuration only, `--rebuild-bge-large` can replace `--chunk-map` when the original map is missing. This offline reconstruction uses the installed corpus (`--data-dir`, default `Data`) and the cached BGE-large tokenizer at revision `d4aa6901d3a41ba39fb536a557fa166f842b0e09`. It checks every retrieved chunk ID and source. Reconstructed boundaries cannot be independently confirmed without the original map. Pass the resulting JSONL to `--predictions` with a new output directory.
+
 ## Evaluate the paper’s 228-question subset
 
-This selects the paper’s question IDs. Retrieval scores still use the source record protocol described above. Keep the complete V1.1.1 data installed. Submit predictions for the same 82 dev and 146 test IDs for each method. Include explicit failure rows so every method has the same denominator. A 228-row prediction file can be scored directly with the standard command above. For a full run, first select the predictions by ID. Run this from the repository root with `run_dir` set to the baseline directory:
+Keep the complete V1.1.1 data installed. Submit predictions for the same 82 dev and 146 test IDs for each method. Include explicit failure rows so every method has the same denominator. A 228-row prediction file can be scored directly with the standard command above. For a full run, first select the predictions by ID. Run this from the repository root with `run_dir` set to the baseline directory:
 
 ```bash
 python - "$run_dir" <<'PYTHON'
@@ -172,8 +205,8 @@ For Naive RAG, append `--answer-llm` to the scoring command. Leave it off for bo
 
 ## Outputs and self-checks
 
-- `summary.json`: six quality columns, the denominator (`questions`, equal to `received_questions`), lookup-set size (`reference_questions`), `unsuccessful_questions`, `answer_llm_status`, and `pending_answer_llm_questions`.
-- `per_question.jsonl`: one result per prediction in input order, normalized answer counts, and unconfirmed citation keys.
+- `summary.json` includes `retrieval_granularity` (`data_segment`), six quality columns, the denominator (`questions`, equal to `received_questions`), lookup-set size (`reference_questions`), `unsuccessful_questions`, `answer_llm_status`, and `pending_answer_llm_questions`.
+- `per_question.jsonl` gives one result per prediction in input order, including `retrieved_segments` and `gold_segments` counts, normalized answer counts, and unconfirmed citation keys.
 - `run_manifest.json`: input/data/evaluator bindings and `answer_llm_context` when judging runs.
 - `validation_errors.json`: rejected submission locations/reasons; no official score is produced.
 
@@ -184,6 +217,8 @@ Without requested judging, unresolved Answer LLM is `not_evaluated`; a requested
 Run the local self-checks without model inference:
 
 ```bash
+conda run --no-capture-output -n Hero python -B evaluation/check_data.py
+conda run --no-capture-output -n Hero python -B evaluation/check_segments.py
 conda run --no-capture-output -n Hero python -B evaluation/check_metrics.py
 conda run --no-capture-output -n Hero python -B evaluation/check_answer_llm.py
 conda run --no-capture-output -n Hero python -B evaluation/check_integration.py

@@ -94,15 +94,15 @@ async def run_questions(config, questions, directory, journal, documents, embedd
                 attempts.append({**started['attempt'], 'status': 'interrupted_unknown', 'generation_seconds': None,
                                  **unknown_usage(started['attempt'].get('input_tokens')),
                                  'usage_complete': False, 'final_response_text': '', 'retryable': True})
-        retrieval = ready['retrieval'] if ready else {'retrieved_record_ids': [], 'context_record_ids': [], 'top_chunks': []}
+        retrieval = ready['retrieval'] if ready else {
+            'retrieved_segment_ids': [], 'context_record_ids': [], 'top_chunks': []}
         evidence, labels, error = '', {}, None
         status, answers, citations = 'failed', [], []
         if not old:
             journal.append({'event': 'question_started', 'question_id': qid})
         try:
             if not ready:
-                retrieval = retrieve(question, embedder, index, config['retrieval']['chunk_k'],
-                                     config['retrieval'].get('evaluation_parent_k', 100))
+                retrieval = retrieve(question, embedder, index, config['retrieval']['chunk_k'])
                 journal.append({'event': 'ready', 'question_id': qid, 'retrieval': retrieval})
             evidence, labels = build_context(retrieval['context_record_ids'], documents)
             messages = build_messages(question, evidence, prompt_dir=config['prompt_dir'], prompt_files=config.get('prompt_files'))
@@ -162,7 +162,8 @@ async def run_questions(config, questions, directory, journal, documents, embedd
             error = 'context_or_response_invalid: ' + str(exc)
             status, answers, citations = 'failed', [], []
         prediction = {'question_id': qid, 'status': status,
-                      'retrieved_record_ids': retrieval['retrieved_record_ids'], 'answers': answers, 'citations': citations}
+                      'retrieved_segment_ids': retrieval['retrieved_segment_ids'],
+                      'answers': answers, 'citations': citations}
         json.dumps(prediction, ensure_ascii=False)
         trace = {'trace_version': 'naive-rag-trace-v2', 'question_id': qid, 'status': status,
                  'retrieval': retrieval, 'visible_evidence': evidence, 'citation_labels': labels, 'error': error,
@@ -199,7 +200,7 @@ async def run_experiment(config, directory=None, index_dir=None, serialized_dir=
             or json.loads((source / 'summary.json').read_text()).get('serialization_version') != SERIALIZATION_VERSION):
         raise ValueError('index or serialized sources use an incompatible version; rebuild for the atomic KG corpus')
     assets = {name: Path(path).read_text() for name, path in config['prompt_files'].items()}
-    manifest = {'run_version': 'naive-rag-run-v2', 'config': config, 'index_dir': str(bundle.resolve()),
+    manifest = {'run_version': 'naive-rag-run-v3', 'config': config, 'index_dir': str(bundle.resolve()),
                 'index_metadata': bundle_manifest, 'serialized_dir': str(source.resolve()), 'prompt_assets': assets,
                 'question_order': order, 'questions': [{'question_id': qid, 'question': questions[qid]} for qid in order],
                 'scope': 'debug' if debug else 'formal',

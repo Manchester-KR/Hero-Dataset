@@ -1,4 +1,4 @@
-"""Score source record retrieval and Answer Set EM for submitted HERO-QA questions."""
+"""Score data segment retrieval and Answer Set EM for submitted HERO-QA questions."""
 import argparse
 import hashlib
 import json
@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / 'baseline/naive_rag/src'))
 from naive_rag.serialization.identity import validate_atomic_record
+from segments import gold_segment_ids, segment_eligibility
 
 DEFAULT_DATA = ROOT / 'Data'
 DATASET_VERSION = '1.1.1'
@@ -19,7 +20,7 @@ REVIEWED_FINGERPRINT = '796b254d55bf4e9a756f269213ad9c18cf52f3928707cc3ee29df47c
 DATA_FORMAT_VERSION = '1.1.0'
 LEGACY_VERSION = '1.0.0'
 GOLD_VERSION = 'human-curated-final500-2026-11-25-atomic-kg-v1.0.0'
-VERSION = 'hero-quality-scorer-v15'
+VERSION = 'hero-quality-scorer-v16'
 DEFAULT_K = 50
 
 
@@ -194,6 +195,7 @@ def load_assets(data_dir=DEFAULT_DATA):
         used_refs.update(refs)
     if used_refs != units.keys():
         raise ValueError('annotated gold units must be referenced by QA')
+    eligible = segment_eligibility(records)
     citation_maps = {}
     for qid, row in gold.items():
         sample = samples[qid]
@@ -215,7 +217,7 @@ def load_assets(data_dir=DEFAULT_DATA):
             mapping.setdefault(key, set()).add(evidence['ref'])
         citation_maps[qid] = mapping
         row['answer_items'] = items
-        row['relevant_record_ids'] = sorted({e['source_record_id'] for e in row['evidence']})
+        row['relevant_segment_ids'] = gold_segment_ids(row['evidence'], records, eligible)
     fingerprints = {}
     for relative in ('qa_pairs.jsonl', 'evidence_annotations.jsonl',
                      *(relative for relative, _ in corpus_files.values())):
@@ -227,21 +229,24 @@ def load_assets(data_dir=DEFAULT_DATA):
         'evaluator_version': VERSION, 'gold_version': 'human-curated-final500-2026-12-15-atomic-kg-v1.1.1' if reviewed else GOLD_VERSION,
         'dataset_version': DATASET_VERSION if reviewed else (DATA_FORMAT_VERSION if has_split else LEGACY_VERSION),
         'data_format_version': DATA_FORMAT_VERSION if has_split else LEGACY_VERSION,
-        'retrieval_units': {'kb': 'complete_statement', 'table': 'complete_table', 'info': 'complete_infobox'},
+        'retrieval_granularity': 'data_segment',
+        'retrieval_units': {'kb': 'statement', 'table': 'table_row', 'info': 'infobox_field'},
         'answer_matching_version': 'normalized_text_v2',
         'answer_normalization': 'NFC, casefold, collapse whitespace, trim; preserve all punctuation and symbols',
         'data_fingerprint': fingerprint,
     }
     return {'gold': gold, 'samples': samples, 'records': records,
-            'citation_maps': citation_maps, 'context': context}
+            'citation_maps': citation_maps, 'context': context, 'segment_eligibility': eligible}
 
 
 def validate_submissions(rows, assets):
     submissions, errors = {}, []
     for line, row in enumerate(rows, start=1):
         try:
-            if not isinstance(row, dict) or set(row) - {'question_id', 'status', 'retrieved_record_ids', 'answers', 'answer_text', 'citations'}:
-                raise ValueError('unknown submission fields or non-object row')
+            if not isinstance(row, dict) or set(row) - {
+                    'question_id', 'status', 'retrieved_segment_ids',
+                    'answers', 'answer_text', 'citations'}:
+                raise ValueError('expected a prediction object with supported fields only, using retrieved_segment_ids for retrieval')
             qid = row.get('question_id')
             if not isinstance(qid, str) or qid not in assets['gold']:
                 raise ValueError('unknown question_id; use a string ID')
@@ -252,13 +257,11 @@ def validate_submissions(rows, assets):
                 raise ValueError('unknown status')
             if 'answer_text' in row and not isinstance(row['answer_text'], str):
                 raise ValueError('answer_text must be a string')
-            ranking = row.get('retrieved_record_ids', [])
-            if not isinstance(ranking, list):
-                raise ValueError('retrieved_record_ids must be a list of IDs')
-            if any(not isinstance(r, str) or r not in assets['records'] for r in ranking):
-                raise ValueError('ranking contains an unknown source_record_id')
-            if len(set(ranking)) != len(ranking):
-                raise ValueError('ranking contains duplicate records; ranks were not changed')
+            segments = row.get('retrieved_segment_ids', [])
+            if not isinstance(segments, list):
+                raise ValueError('retrieved_segment_ids must be a list of IDs')
+            if any(not isinstance(uid, str) or uid not in assets['segment_eligibility'] for uid in segments):
+                raise ValueError('ranking contains an unknown segment ID')
             answers = row.get('answers', [])
             if not isinstance(answers, list):
                 raise ValueError('answers must be an array of independent answer items')
@@ -306,13 +309,14 @@ def evaluate(submissions, assets, k=DEFAULT_K):
         gold = assets['gold'][qid]
         status = row.get('status', 'completed')
         result = {'question_id': qid, 'status': status, **{metric: 0 for metric in names}}
-        ranking = row.get('retrieved_record_ids', [])
-        positives = set(gold['relevant_record_ids'])
-        retrieved = set(ranking)
-        hits = len(retrieved & positives)
-        result['Precision'] = hits / len(retrieved) if retrieved else 0
-        result['Recall'] = hits / len(positives)
-        first = next((i for i, rid in enumerate(ranking[:k], 1) if rid in positives), None)
+        eligible = assets['segment_eligibility']
+        ranking = list(dict.fromkeys(uid for uid in row.get('retrieved_segment_ids', []) if eligible[uid]))
+        positives = set(gold['relevant_segment_ids'])
+        result.update(retrieved_segments=len(ranking), gold_segments=len(positives))
+        hits = sum(uid in positives for uid in ranking)
+        result['Precision'] = hits / len(ranking) if ranking else 0
+        result['Recall'] = hits / len(positives) if positives else 0
+        first = next((i for i, uid in enumerate(ranking[:k], 1) if uid in positives), None)
         result[f'Hit@{k}'] = int(first is not None)
         result[f'MRR@{k}'] = 1 / first if first else 0
         if status == 'completed':
@@ -326,7 +330,7 @@ def evaluate(submissions, assets, k=DEFAULT_K):
     for name in names:
         values = [row[name] for row in results]
         metrics[name] = None if any(value is None for value in values) else 100 * sum(values) / len(results)
-    summary = {'status': 'scored', 'questions': len(results),
+    summary = {'retrieval_granularity': 'data_segment', 'status': 'scored', 'questions': len(results),
                'answer_llm_status': 'not_evaluated' if any(row['Answer LLM'] is None for row in results) else 'scored',
                'received_questions': len(submissions),
                'reference_questions': len(assets['gold']),
@@ -358,7 +362,7 @@ def main():
         args.output_dir.mkdir(parents=True, exist_ok=True)
         if errors:
             write_json(args.output_dir / 'validation_errors.json', errors)
-            print('Submission rejected; see validation_errors.json. No ranks were changed.', file=sys.stderr)
+            print('Submission rejected; see validation_errors.json. No scores were produced.', file=sys.stderr)
             return 2
         summary, results = evaluate(submissions, assets, args.k)
         write_json(args.output_dir / 'run_manifest.json', {**assets['context'],

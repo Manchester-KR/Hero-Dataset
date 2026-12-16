@@ -32,7 +32,7 @@ corpus = {
     'tables.jsonl': [{'source': 'table', 'evidence_id': rid, 'rows': [[{'text': 'value'}]]}
                      for rid in ('table', 'table-noise')],
     'infoboxes.jsonl': [{'source': 'info', 'evidence_id': rid,
-                        'rows': [{'field': 'Name', 'value': 'value', 'row_idx': 0}]}
+                        'rows': [{'field': 'Name', 'value': 'value', 'row_idx': 0, 'row_type': 'normal'}]}
                        for rid in ('info', 'info-noise')],
 }
 descriptors = [
@@ -71,7 +71,8 @@ with tempfile.TemporaryDirectory(prefix='hero-data-check-') as directory:
     assert assets['context']['data_format_version'] == '1.0.0'
     assert assets['context']['gold_version'].endswith('-v1.0.0')
     assert len(assets['gold']) == 500 and len(assets['records']) == 6
-    assert assets['gold']['0']['relevant_record_ids'] == sorted(['info', kg_id, 'table'])
+    assert assets['gold']['0']['relevant_segment_ids'] == sorted([
+        'info#field=Name&occurrence=0', kg_id, 'table#row=0'])
     assert assets['gold']['0']['evidence'] == assets['gold']['499']['evidence']
     assert assets['gold']['0']['evidence'][0]['source_record_id'] == kg_id
     assert set(assets['citation_maps']['0']) == {kg_id, 'table#row=0', '["info","Name",0]'}

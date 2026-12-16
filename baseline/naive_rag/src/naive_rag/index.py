@@ -98,7 +98,6 @@ class Index:
             self.shards.append((offset, shard))
 
     def search(self, vector):
-        # Exact all-chunk ranking also supplies the independent parent ranking.
         hits = []
         for offset, shard in self.shards:
             scores, positions = shard.search(vector, shard.ntotal)

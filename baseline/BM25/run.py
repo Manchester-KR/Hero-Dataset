@@ -81,7 +81,7 @@ def main():
     run_dir.mkdir(parents=True)
     settings = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
     write_json(run_dir / 'settings.json', settings)
-    manifest = {'run_version': 'bm25-fid-run-v1',
+    manifest = {'run_version': 'bm25-fid-run-v2',
                 'config': {'method': 'BM25 + FiD', 'settings': settings,
                            'paths': {'data_root': str(args.questions.resolve().parent)}},
                 'question_order': list(questions), 'expected_questions': len(questions),
@@ -94,8 +94,8 @@ def main():
         for question_id, question in questions.items():
             hits = retriever.retrieve(question, args.k)
             evidences = [evidence for evidence, _ in hits]
-            record_ids = list(dict.fromkeys(evidence.record_id for evidence in evidences))
-            prediction = {'question_id': question_id, 'retrieved_record_ids': record_ids,
+            prediction = {'question_id': question_id,
+                          'retrieved_segment_ids': [item.unit_id for item in evidences],
                           'status': 'completed', 'answers': [], 'citations': []}
             detail = {'question_id': question_id, 'k': args.k,
                       'retrieved_count': min(args.k, len(retriever.evidences)),

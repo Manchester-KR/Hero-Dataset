@@ -75,9 +75,6 @@ retrieval:
   context_selection: top_k_chunks_restore_complete_parents_then_deduplicate
   parent_order_in_context: first_occurrence_in_chunk_ranking
   refill_after_parent_deduplication: false
-  evaluation_parent_k: 100
-  parent_ranking: maximum_chunk_cosine
-  evaluation_extra_candidates_enter_context: false
 
 generation:
   backend: llama_cpp  # or openai_api

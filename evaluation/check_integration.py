@@ -18,9 +18,10 @@ import run
 import score
 from naive_rag import __main__ as naive_rag_main
 
-assets = {'context': {'gold_version': score.GOLD_VERSION, 'evaluator_version': score.VERSION},
-          'gold': {'9': {'answer_items': [{'label': 'United States'}], 'relevant_record_ids': ['r']},
-                   '7435': {'answer_items': [{'label': '93 minutes'}], 'relevant_record_ids': ['r']}},
+assets = {'segment_eligibility': {'r#row=0': True, 'r#row=1': True},
+          'context': {'gold_version': score.GOLD_VERSION, 'evaluator_version': score.VERSION},
+          'gold': {'9': {'answer_items': [{'label': 'United States'}], 'relevant_segment_ids': ['r#row=0']},
+                   '7435': {'answer_items': [{'label': '93 minutes'}], 'relevant_segment_ids': ['r#row=1']}},
           'samples': {'9': {'question': 'Which country?', 'answers': [{'id': 'Q30', 'label': 'United States'}]},
                       '7435': {'question': 'How long?', 'answers': [{'id': '', 'label': '93 minutes'}]}},
           'records': {'r': ('table', {'source': 'table', 'evidence_id': 'r', 'page_title': 'Film A',
@@ -28,9 +29,9 @@ assets = {'context': {'gold_version': score.GOLD_VERSION, 'evaluator_version': s
                   [{'text': 'Country'}, {'text': 'United States'}],
                   [{'text': 'Running time'}, {'text': '93 minutes'}]]})},
           'citation_maps': {'9': {}, '7435': {}}}
-rows = [{'question_id': '9', 'answers': ['USA'], 'answer_text': 'The United States.', 'retrieved_record_ids': ['r'],
+rows = [{'question_id': '9', 'answers': ['USA'], 'answer_text': 'The United States.', 'retrieved_segment_ids': ['r#row=0'],
          'citations': [{'source_record_id': 'r', 'selector': {'unit': 'table_row', 'row_index': 0}}]},
-        {'question_id': '7435', 'answers': ['5580 seconds'], 'answer_text': '5580 seconds', 'retrieved_record_ids': [],
+        {'question_id': '7435', 'answers': ['5580 seconds'], 'answer_text': '5580 seconds', 'retrieved_segment_ids': ['r#row=0'],
          'citations': [{'source_record_id': 'r', 'selector': {'unit': 'table_row', 'row_index': 1}}]}]
 
 
@@ -203,7 +204,7 @@ async def check_generation_trace():
 
     def retrieve(*args):
         clock.advance(30)
-        return {'retrieved_record_ids': ['r'], 'context_record_ids': ['r'], 'top_chunks': []}
+        return {'retrieved_segment_ids': ['r#row=0'], 'context_record_ids': ['r'], 'top_chunks': []}
     def context(*args):
         clock.advance(20)
         return 'evidence', {'E1': {'source_record_id': 'r', 'selector': {}}}
@@ -261,13 +262,11 @@ async def check_generation_trace():
 
 def check_ranking_depth():
     from naive_rag.retrieval import retrieve
-    hits = [({'source_record_id': str(i), 'chunk_id': i}, 1.0) for i in range(125)]
+    hits = [({'source_record_id': str(i), 'chunk_id': i, 'coverage': [{'unit_id': str(i)}]}, 1.0) for i in range(125)]
     embedder = SimpleNamespace(encode=lambda *a, **kw: None)
     index = SimpleNamespace(search=lambda vector: hits)
-    for depth, size in [(10, 10), (120, 120), (None, 125)]:
-        result = retrieve('question', embedder, index, 5, depth)
-        assert len(result['retrieved_record_ids']) == size
-        assert len(result['context_record_ids']) == 5
+    result = retrieve('question', embedder, index, 5)
+    assert result['context_record_ids'] == result['retrieved_segment_ids'] == ['0', '1', '2', '3', '4']
 
 
 check_ranking_depth()

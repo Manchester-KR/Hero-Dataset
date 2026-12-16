@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'evaluation'))
 
 from answer_matcher import answer_text, normalize_text
-from score import answer_scores, evaluate, validate_submissions
+from score import answer_scores, evaluate, load_assets, validate_submissions
 from summarize import summarize
 
 
@@ -48,12 +48,13 @@ assert scores['Answer Set EM'] == 0
 assert text_scores(['United States'], [{'canonical_id': 'Q30'}])['Answer Set EM'] == 0
 
 assets = {
-    'gold': {'q': {'answer_items': [{'label': 'correct'}], 'relevant_record_ids': ['r1', 'r1', 'r2']}},
+    'gold': {'q': {'answer_items': [{'label': 'correct'}], 'relevant_segment_ids': ['r1', 'r1', 'r2']}},
     'samples': {'q': {'question': 'Example?'}},
     'context': {'gold_version': 'check'}, 'citation_maps': {'q': {}},
+    'segment_eligibility': dict.fromkeys(('r1', 'r2', 'other'), True),
     'records': {rid: ('kb', {}) for rid in ('r1', 'r2', 'other')},
 }
-row = {'question_id': 'q', 'retrieved_record_ids': ['other', 'r1'],
+row = {'question_id': 'q', 'retrieved_segment_ids': ['other', 'r1'],
        'answers': ['correct'], 'answer_text': 'A complete answer.'}
 submissions, errors = validate_submissions([row], assets)
 assert not errors
@@ -64,24 +65,25 @@ assert result['Precision'] == result['Recall'] == .5
 assert result['Answer Set EM'] == 1
 assert result['Answer LLM'] is None and summary['metrics']['Answer LLM'] is None
 assert summary['status'] == 'scored' and summary['answer_llm_status'] == 'not_evaluated'
+assert summary['retrieval_granularity'] == 'data_segment'
 assert summary['dataset_version'] == '1.0.0'
 assert summary['metrics']['Precision'] == summary['metrics']['Recall'] == 50
-assert summary['evaluator_version'] == 'hero-quality-scorer-v15'
+assert summary['evaluator_version'] == 'hero-quality-scorer-v16'
 assert set(summary['metrics']) == set(summary['supported_metrics']) == {
     'Precision', 'Recall', 'Hit@50', 'MRR@50', 'Answer Set EM', 'Answer LLM'}
 assert 'pending_answer_pairs' not in summary
 
 noise = ['noise' + str(i) for i in range(50)]
 later_ranking = noise[:49] + ['r1', 'r2']
-assets['records'].update({rid: ('kb', {}) for rid in noise})
-submissions, errors = validate_submissions([{**row, 'retrieved_record_ids': later_ranking}], assets)
+assets['segment_eligibility'].update(dict.fromkeys(noise, True))
+submissions, errors = validate_submissions([{**row, 'retrieved_segment_ids': later_ranking}], assets)
 assert not errors
 _, results = evaluate(submissions, assets)
 result = results[0]
 assert result['MRR@50'] == 1 / 50 and result['Hit@50'] == 1
 assert result['Precision'] == 2 / 51 and result['Recall'] == 1
 
-submissions, errors = validate_submissions([{**row, 'retrieved_record_ids': noise + ['r1']}], assets)
+submissions, errors = validate_submissions([{**row, 'retrieved_segment_ids': noise + ['r1']}], assets)
 assert not errors
 _, results = evaluate(submissions, assets)
 result = results[0]
@@ -90,8 +92,8 @@ assert result['Hit@50'] == result['MRR@50'] == 0
 
 # Check both sides of a cutoff beyond 100 without trimming the full ranking.
 long_list = [f'item{i}' for i in range(120)] + ['r1', 'r2']
-assets['records'].update({rid: ('kb', {}) for rid in long_list})
-long_rows, errors = validate_submissions([{**row, 'retrieved_record_ids': long_list}], assets)
+assets['segment_eligibility'].update(dict.fromkeys(long_list, True))
+long_rows, errors = validate_submissions([{**row, 'retrieved_segment_ids': long_list}], assets)
 assert not errors
 for k in (1, 120, 121, 200):
     report, [item] = evaluate(long_rows, assets, k)
@@ -111,15 +113,15 @@ for k in (0, -1, 1.5, True):
 
 macro_assets = deepcopy(assets)
 macro_assets['gold'] = {
-    qid: {'answer_items': [{'label': 'correct'}], 'relevant_record_ids': relevant}
+    qid: {'answer_items': [{'label': 'correct'}], 'relevant_segment_ids': relevant}
     for qid, relevant in [('short', ['r1']), ('long', ['r1', 'r2']), ('empty', ['r1', 'r2', 'r3'])]}
 macro_assets['samples'] = {qid: {'question': 'Example?'} for qid in macro_assets['gold']}
 macro_assets['citation_maps'] = {qid: {} for qid in macro_assets['gold']}
 macro_assets['records']['r3'] = ('kb', {})
 submissions, errors = validate_submissions([
-    {'question_id': 'short', 'retrieved_record_ids': ['r1']},
-    {'question_id': 'long', 'retrieved_record_ids': ['r1', *noise[:3]]},
-    {'question_id': 'empty', 'retrieved_record_ids': []}], macro_assets)
+    {'question_id': 'short', 'retrieved_segment_ids': ['r1']},
+    {'question_id': 'long', 'retrieved_segment_ids': ['r1', *noise[:3]]},
+    {'question_id': 'empty', 'retrieved_segment_ids': []}], macro_assets)
 assert not errors
 macro_summary, macro_results = evaluate(submissions, macro_assets)
 assert macro_summary['metrics']['Precision'] == 100 * (1 + .25 + 0) / 3
@@ -161,8 +163,10 @@ for answers in ([False], [{'label': 3}], [{'canonical_id': 'invalid'}], [{'text'
 for answers in ([], ['', '---'], [{'label': 'wrong', 'canonical_id': 'Q30'}]):
     _, errors = validate_submissions([{**row, 'answers': answers}], assets)
     assert not errors
-_, errors = validate_submissions([{**row, 'retrieved_record_ids': ['r1', 'r1']}], assets)
-assert errors and 'duplicate records' in errors[0]['error']
+duplicates, errors = validate_submissions([{**row, 'retrieved_segment_ids': ['other', 'other', 'r1']}], assets)
+assert not errors
+_, [deduplicated] = evaluate(duplicates, assets, k=2)
+assert deduplicated['MRR@2'] == deduplicated['Precision'] == .5
 citation = {'source_record_id': 'r2', 'selector': {'unit': 'statement'}}
 _, errors = validate_submissions([{**row, 'citations': [
     {'source_record_id': 'r1', 'selector': {'unit': 'statement_target', 'target_index': 0}}]}], assets)
@@ -174,22 +178,28 @@ assert results[0]['unconfirmed_citation_keys'] == ['r2']
 _, errors = validate_submissions([{**row, 'status': 'failed', 'citations': [{**citation, 'selector': {'unit': 'statement', 'target_index': 99}}]}], assets)
 assert errors
 
-qa = {item['question_id']: item for item in map(json.loads, (ROOT / 'Data/qa_pairs.jsonl').read_text().splitlines())}
-units = {unit['ref']: {**unit, 'source_record_id': annotation['source_record_id']}
-         for annotation in map(json.loads, (ROOT / 'Data/evidence_annotations.jsonl').read_text().splitlines())
-         for unit in annotation['gold_units']}
+full_assets = load_assets()
+qa = full_assets['samples']
 assert len(qa) == 500 and sum(len(sample['answers']) for sample in qa.values()) == 665
-full_assets = {'gold': {qid: {'answer_items': sample['answers'],
-                            'relevant_record_ids': sorted({units[ref]['source_record_id'] for ref in sample['evidence_refs']})}
-                        for qid, sample in qa.items()},
-               'samples': qa, 'context': {'gold_version': 'check'}, 'citation_maps': {qid: {} for qid in qa}, 'records': {}}
-perfect = {qid: {'question_id': qid, 'answers': list(reversed(sample['answers'])) + [sample['answers'][0]]}
+context = full_assets['context']
+assert context['retrieval_granularity'] == 'data_segment'
+if context['dataset_version'] == '1.1.1':
+    assert context['gold_version'].endswith('v1.1.1')
+    assert context['data_format_version'] == '1.1.0'
+    assert sum(full_assets['segment_eligibility'].values()) == 803140
+    assert sum(len(g['relevant_segment_ids']) for g in full_assets['gold'].values()) == 3075
+else:
+    assert sum(full_assets['segment_eligibility'].values()) == 805697
+assert all(item['relevant_segment_ids'] for item in full_assets['gold'].values())
+perfect = {qid: {'question_id': qid, 'retrieved_segment_ids': full_assets['gold'][qid]['relevant_segment_ids'],
+                 'answers': list(reversed(sample['answers'])) + [sample['answers'][0]]}
            for qid, sample in qa.items()}
 submissions, errors = validate_submissions(list(perfect.values()), full_assets)
 assert not errors
 full_summary, results = evaluate(submissions, full_assets)
 assert full_summary['questions'] == 500
-assert full_summary['metrics']['Answer Set EM'] == 100
+assert all(full_summary['metrics'][name] == 100
+           for name in ('Precision', 'Recall', 'Hit@50', 'MRR@50', 'Answer Set EM'))
 assert all(result['Answer Set EM'] == 1 for result in results)
 assert full_summary['metrics']['Answer LLM'] is None
 assert answer_scores('7435', ['5580 seconds'], full_assets)['Answer Set EM'] == 0

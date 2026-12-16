@@ -1,0 +1,4 @@
+split,n,method,Precision,Recall,Hit@50,MRR@50,Answer Set EM,Answer LLM
+dev-test,228,naive_rag,1.13,86.68,94.30,54.64,77.19,92.44
+dev-test,228,bm25_fid,1.77,42.75,64.91,32.74,29.82,N/A
+dev-test,228,unihgkr,4.65,86.06,99.56,89.37,40.79,N/A

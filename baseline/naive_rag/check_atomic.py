@@ -111,7 +111,7 @@ with tempfile.TemporaryDirectory(prefix='hero-atomic-baseline-check-') as direct
             return [(chunk, 1 - index / 10) for index, chunk in enumerate(chunks)]
     retrieval = retrieve('Question?', Embedder(), Index(), 1)
     assert retrieval['context_record_ids'] == [rid]
-    assert retrieval['retrieved_record_ids'] == [rid, other_id]
+    assert retrieval['retrieved_segment_ids'] == [rid]
     context, labels = build_context(retrieval['context_record_ids'], records)
     assert labels == {'E1': {'source_record_id': rid, 'selector': {'unit': 'statement'}}}
     assert 'Other relation' not in context and '1999' in context

@@ -161,7 +161,9 @@ Each source record belongs to exactly one collection. The following counts come 
 | `distractor_3` | $D_3$ | 138,296 | 11,770 | 15,828 | 165,894 |
 | **Data Corpus** | $D$ | **150,533** | **17,794** | **21,891** | **190,218** |
 
-These counts refer to source records. A table or infobox can contain multiple data segments.
+The [segment evaluator](../evaluation/README.md#quality-metrics) counts **803,140 data segments** in the shared corpus. These comprise 150,533 KG statements, 401,572 nonempty data rows in 17,794 tables and 251,035 nonblank key–value pairs in 21,803 infoboxes. The other 88 infobox records contain no eligible pair. Keep all 21,891 records for context and selector resolution.
+
+For retrieval, use the serializer’s `unit_id` for each segment. A manual evidence reference may differ from this ID. Resolve a question’s references via the annotations first. A whole-table annotation contributes all eligible rows, and an image caption contributes no retrieval segment. Both selectors remain available for citations. See the [ranking format](../evaluation/README.md#inputs).
 
 We deduplicate KG statements by canonical content. A statement verified for any question belongs to $D_E$, even if another occurrence was rejected. Unselected statements from the same upstream entity can still enter $D_1$. For remaining statements with multiple eligible occurrences, assignment follows the priority $D_1$, then $D_2$, then $D_3$.
 

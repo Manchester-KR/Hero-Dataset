@@ -112,9 +112,10 @@ def check_runs():
         assert efficiency['generation_completed_questions'] == 500
         assert efficiency['metrics'] == {'LLM Tokens per Question': {'input_tokens': 12, 'output_tokens': 3},
                                           'LLM Calls per Question': 1, 'LLM Generation Time per Question': .25}
-        assets = {'samples': questions, 'records': {'table': ('table', {'rows': []})},
+        assets = {'samples': questions, 'segment_eligibility': {'table#row=0': True},
+                  'records': {'table': ('table', {'rows': []})},
                   'context': {'gold_version': 'fixture'}, 'citation_maps': {qid: {} for qid in questions},
-                  'gold': {qid: {'relevant_record_ids': ['table'], 'answer_items': [{'label': 'value'}]}
+                  'gold': {qid: {'relevant_segment_ids': ['table#row=0'], 'answer_items': [{'label': 'value'}]}
                            for qid in questions}}
         llm = {'metric': None, 'pending_questions': 500, 'context': {},
                'per_question': {qid: {'score': None, 'decision': 'pending'} for qid in questions}}
@@ -125,6 +126,7 @@ def check_runs():
             assert alternate['metrics']['Hit@150'] == 100
             assert (args.run_dir / 'metrics_k150/summary.json').exists()
             assert (args.run_dir / 'metrics/summary.json').exists()
+        assert quality['retrieval_granularity'] == 'data_segment'
         assert quality['received_questions'] == 500 and quality['metrics']['Answer Set EM'] == 100
         assert json.loads((args.run_dir / 'efficiency.json').read_text()) == efficiency
 
@@ -134,9 +136,10 @@ def check_runs():
         with patch.dict(sys.modules, stubs), patch.object(baseline, 'arguments', return_value=args):
             baseline.main()
         assert Generator.calls == 500
-        assert len(read_jsonl(args.run_dir / 'predictions.jsonl')[0]['retrieved_record_ids']) == 125
+        assert len(read_jsonl(args.run_dir / 'predictions.jsonl')[0]['retrieved_segment_ids']) == 125
         trace = read_jsonl(args.run_dir / 'trace.jsonl')
         assert len(trace) == 1 and trace[0]['llm_attempts'] == []
+        assets['segment_eligibility'].update({str(i): True for i in range(125)})
         assets["records"].update({str(i): ("table", {}) for i in range(125)})
         with patch.object(evaluation, "load_assets", return_value=assets), \
              patch("answer_llm.evaluate_answer_llm", AsyncMock(return_value=llm)):

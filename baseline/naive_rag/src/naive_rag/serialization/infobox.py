@@ -5,6 +5,10 @@ from copy import deepcopy
 from urllib.parse import quote
 
 
+def field_id(source_record_id, field, occurrence):
+    return source_record_id + "#field=" + quote(field, safe="") + "&occurrence=" + str(occurrence)
+
+
 def _cell_text(cell):
     items = cell.get("text_items", [])
     return "\n".join(items) if any(item.strip() for item in items) else cell.get("text", "")
@@ -55,7 +59,7 @@ def serialize_infobox(source_record_id, parent):
         occurrence = occurrences[field] if has_field else None
         if has_field:
             occurrences[field] += 1
-            unit_id = source_record_id + "#field=" + quote(field, safe="") + "&occurrence=" + str(occurrence)
+            unit_id = field_id(source_record_id, field, occurrence)
             selector = {"unit": "infobox_field", "field": field,
                         "field_occurrence": occurrence, "row_index": index}
         elif row["row_type"] == "image_caption":

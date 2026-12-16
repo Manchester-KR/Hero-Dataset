@@ -59,7 +59,7 @@ def main():
             generated, info = reader.generate(question, evidence)
             answer, selection = answer_for_hero(question, generated, units(stream, evidence))
             prediction = dict(question_id=qid, status='completed', answers=[answer] if answer else [],
-                              citations=[], retrieved_record_ids=list(dict.fromkeys(e.record_id for e in evidence)))
+                              citations=[], retrieved_segment_ids=[e.unit_id for e in evidence])
             attempt = dict(status='completed', candidate_count=1, **info)
             trace = dict(question_id=qid, status='completed', attempts_complete=True, llm_attempts=[attempt])
             details = dict(question_id=qid, source_split=split, generated_answer=generated,
