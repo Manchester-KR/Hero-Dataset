@@ -11,7 +11,7 @@ python -m pip install --no-deps --target outputs/bm25/deps -r baseline/BM25/requ
 export PYTHONPATH="$PWD/outputs/bm25/deps${PYTHONPATH:+:$PYTHONPATH}"
 ```
 
-The [reference environment](../../reproducibility/README.md) lists hardware, driver, CUDA, and dependency versions. BM25 + FiD uses Transformers 5.20.2 and SentencePiece; it does not require the local Qwen worker unless you separately use the local Answer LLM judge.
+The [reference environment](../../reproducibility/README.md) lists hardware, driver, CUDA, and dependency versions. BM25 + FiD uses Transformers 5.20.2 and SentencePiece. It does not require the local Qwen worker.
 
 Download and extract the [dataset](../../Data/README.md#download-and-installation). Create the shared serialization once:
 
@@ -43,7 +43,7 @@ python baseline/BM25/run.py --k 100 --max-input-tokens 200 --encoder-batch-size 
 bash scripts/evaluate.sh --run-dir outputs/runs/bm25-fid-k100
 ```
 
-By default the run processes all 500 questions. Repeat `--question-id` to select a subset. Both quality and efficiency use the submitted question IDs. The evaluation command computes retrieval metrics and Answer Set EM. FiD generates answers without evidence citations, so the joint answer-and-cited-evidence metric is not reported for this baseline; leave Answer LLM disabled. See [evaluation](../../evaluation/README.md) for metric definitions.
+By default the run processes all 500 questions. Repeat `--question-id` to select a subset. Both quality and efficiency use the submitted question IDs. The evaluation command computes retrieval metrics and Answer Set EM. FiD generates answers without evidence citations, so we omit AE-Match for this baseline. See [evaluation](../../evaluation/README.md) for metric definitions.
 
 Use `--question-id 9` for a one-question inference trial, a new `--run-dir` for another experiment, or `--device cpu` for CPU inference. `--retrieval-only` skips generation and writes empty answer/citation arrays; its efficiency means are `null`.
 

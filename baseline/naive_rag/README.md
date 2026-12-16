@@ -97,11 +97,11 @@ bash scripts/run_experiment.sh \
   --run-dir outputs/runs/naive-rag-k100
 ```
 
-A full run processes all 500 questions, writes efficiency summaries, and evaluates quality, including local Answer LLM. To defer the judge, add `--skip-judge` and later run:
+A full run processes all 500 questions, writes efficiency summaries, and evaluates quality, including AE-Match. The evaluator checks Answer Set EM first and sends only exact matches with citations to the local Qwen3.8-27B evidence judge. To defer the judge, add `--skip-judge` and later run:
 
 ```bash
 bash scripts/evaluate.sh --run-dir outputs/runs/naive-rag-k100 \
-  --answer-llm --answer-llm-config configs/runtime.yml
+  --ae-match --ae-match-config configs/runtime.yml
 ```
 
 For a small inference trial, use a different run directory and add `--debug --limit 3`. The evaluator scores the submitted questions and summarizes their generation efficiency. `--config` selects another runtime file, `--mode thinking` selects the thinking profile, and `--resume` continues the same experiment. Each new experiment uses its own run directory. See the [evaluation guide](../../evaluation/README.md) for score definitions and output format.
@@ -152,7 +152,7 @@ The runner maps labels to official source IDs and selectors. Generation uses fin
 
 ### Optional API generator
 
-Pass `--backend openai_api` and set the environment variable named by `generation.openai_api.api_key_env` (default `OPENAI_API_KEY`). The supplied configuration uses `gpt-6-luna` through OpenAI Responses with provider-default sampling, no tools, and `store=false`. Edit the model and endpoint in the method configuration for another compatible deployment. This replaces the local Qwen generator; BGE retrieval still uses the GPU index. Answer LLM judge selection is independent and described in the [evaluation guide](../../evaluation/README.md).
+Pass `--backend openai_api` and set the environment variable named by `generation.openai_api.api_key_env` (default `OPENAI_API_KEY`). The supplied configuration uses `gpt-6-luna` through OpenAI Responses with provider-default sampling, no tools, and `store=false`. Edit the model and endpoint in the method configuration for another compatible deployment. This replaces the local Qwen generator; BGE retrieval still uses the GPU index. [AE-Match](../../evaluation/ae_match/README.md) still requires the local Qwen3.8-27B judge. Use `--skip-judge` to defer it.
 
 ## Run outputs and recovery
 

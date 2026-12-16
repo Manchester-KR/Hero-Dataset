@@ -19,14 +19,14 @@ DATASET_VERSION = '1.0.0'
 REVIEWED_FINGERPRINT = '796b254d55bf4e9a756f269213ad9c18cf52f3928707cc3ee29df47c91a536d8'
 DATA_FORMAT_VERSION = '1.0.0'
 GOLD_VERSION = 'hero-qa-zenodo-25287996-v1.0.0'
-VERSION = 'hero-quality-scorer-v17'
+VERSION = 'hero-quality-scorer-v18'
 DEFAULT_K = 50
 
 
 def metric_names(k):
     if type(k) is not int or k < 1:
         raise ValueError('rank cutoff K must be a positive integer')
-    return (f'MRR@{k}', f'Hit@{k}', f'Precision@{k}', f'Recall@{k}', 'Answer Set EM', 'Answer LLM')
+    return (f'MRR@{k}', f'Hit@{k}', f'Precision@{k}', f'Recall@{k}', 'Answer Set EM', 'AE-Match')
 
 
 def add_rank_argument(parser):
@@ -319,8 +319,8 @@ def evaluate(submissions, assets, k=DEFAULT_K):
         first = next((i for i, uid in enumerate(top_k, 1) if uid in positives), None)
         result[f'Hit@{k}'] = int(first is not None)
         result[f'MRR@{k}'] = 1 / first if first else 0
+        result['AE-Match'] = None
         if status == 'completed':
-            result['Answer LLM'] = None
             result.update(answer_scores(qid, row.get('answers', []), assets))
             selected_keys = {resolve_citation(c, assets['records'])
                              for c in row.get('citations', [])}
@@ -331,7 +331,7 @@ def evaluate(submissions, assets, k=DEFAULT_K):
         values = [row[name] for row in results]
         metrics[name] = None if any(value is None for value in values) else 100 * sum(values) / len(results)
     summary = {'retrieval_granularity': 'data_segment', 'status': 'scored', 'questions': len(results),
-               'answer_llm_status': 'not_evaluated' if any(row['Answer LLM'] is None for row in results) else 'scored',
+               'ae_match_status': 'not_evaluated', 'pending_ae_match_questions': 0,
                'received_questions': len(submissions),
                'reference_questions': len(assets['gold']),
                'unsuccessful_questions': sum(row['status'] in {'failed', 'timeout', 'refused'} for row in results),

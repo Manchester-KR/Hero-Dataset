@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import torch
 from transformers import BatchEncoding
@@ -117,15 +117,13 @@ def check_runs():
                   'context': {'gold_version': 'fixture'}, 'citation_maps': {qid: {} for qid in questions},
                   'gold': {qid: {'relevant_segment_ids': ['table#row=0'], 'answer_items': [{'label': 'value'}]}
                            for qid in questions}}
-        llm = {'metric': None, 'pending_questions': 500, 'context': {},
-               'per_question': {qid: {'score': None, 'decision': 'pending'} for qid in questions}}
-        with patch.object(evaluation, 'load_assets', return_value=assets), \
-             patch('answer_llm.evaluate_answer_llm', AsyncMock(return_value=llm)):
+        with patch.object(evaluation, 'load_assets', return_value=assets):
             quality = asyncio.run(evaluation.evaluate_run(args.run_dir))
             alternate = asyncio.run(evaluation.evaluate_run(args.run_dir, k=150))
             assert alternate['metrics']['Hit@150'] == 100
             assert (args.run_dir / 'metrics_k150/summary.json').exists()
             assert (args.run_dir / 'metrics/summary.json').exists()
+        assert quality['metrics']['AE-Match'] is None
         assert quality['retrieval_granularity'] == 'data_segment'
         assert quality['received_questions'] == 500 and quality['metrics']['Answer Set EM'] == 100
         assert json.loads((args.run_dir / 'efficiency.json').read_text()) == efficiency
@@ -141,8 +139,7 @@ def check_runs():
         assert len(trace) == 1 and trace[0]['llm_attempts'] == []
         assets['segment_eligibility'].update({str(i): True for i in range(125)})
         assets["records"].update({str(i): ("table", {}) for i in range(125)})
-        with patch.object(evaluation, "load_assets", return_value=assets), \
-             patch("answer_llm.evaluate_answer_llm", AsyncMock(return_value=llm)):
+        with patch.object(evaluation, "load_assets", return_value=assets):
             subset = asyncio.run(evaluation.evaluate_run(args.run_dir))
         assert subset["questions"] == 1 and subset["status"] == "scored"
         efficiency = json.loads((args.run_dir / 'efficiency.json').read_text())

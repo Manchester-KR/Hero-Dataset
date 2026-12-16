@@ -19,6 +19,8 @@ This reference describes the environment used for the HERO-QA baselines. Use it 
 
 The CUDA version displayed by `nvidia-smi` describes the driver, not the CUDA build used by every package. PyTorch, Faiss, and the native worker use the separate versions above. The native backend targets `86-real` for the RTX A6000; another GPU requires its corresponding architecture and compatible driver/runtime libraries. The baseline expects one visible CUDA GPU. Consult NVIDIA's [CUDA minor-version compatibility guidance](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html) when choosing a driver.
 
+The [AE-Match evidence check](../evaluation/ae_match/README.md) ran separately on an NVIDIA GeForce RTX 5090 using Qwen3.8-27B UD-Q4_K_M. The generation costs in the [baseline results](../results/README.md) exclude this step.
+
 ## Python dependencies
 
 | Component | Reference version |

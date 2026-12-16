@@ -63,14 +63,14 @@ result = results[0]
 assert result['Hit@50'] == 1 and result['MRR@50'] == .5
 assert result['Precision@50'] == 1 / 50 and result['Recall@50'] == .5
 assert result['Answer Set EM'] == 1
-assert result['Answer LLM'] is None and summary['metrics']['Answer LLM'] is None
-assert summary['status'] == 'scored' and summary['answer_llm_status'] == 'not_evaluated'
+assert result['AE-Match'] is None and summary['metrics']['AE-Match'] is None
+assert summary['status'] == 'scored' and summary['ae_match_status'] == 'not_evaluated'
 assert summary['retrieval_granularity'] == 'data_segment'
 assert summary['dataset_version'] == 'custom'
 assert summary['metrics']['Precision@50'] == 2 and summary['metrics']['Recall@50'] == 50
-assert summary['evaluator_version'] == 'hero-quality-scorer-v17'
+assert summary['evaluator_version'] == 'hero-quality-scorer-v18'
 assert set(summary['metrics']) == set(summary['supported_metrics']) == {
-    'Precision@50', 'Recall@50', 'Hit@50', 'MRR@50', 'Answer Set EM', 'Answer LLM'}
+    'Precision@50', 'Recall@50', 'Hit@50', 'MRR@50', 'Answer Set EM', 'AE-Match'}
 assert 'pending_answer_pairs' not in summary
 
 noise = ['noise' + str(i) for i in range(50)]
@@ -103,7 +103,7 @@ for k in (1, 120, 121, 200):
     report, [item] = evaluate(long_rows, assets, k)
     assert report['rank_cutoff'] == k
     assert set(report['metrics']) == set(report['supported_metrics']) == {
-        f'Precision@{k}', f'Recall@{k}', f'Hit@{k}', f'MRR@{k}', 'Answer Set EM', 'Answer LLM'}
+        f'Precision@{k}', f'Recall@{k}', f'Hit@{k}', f'MRR@{k}', 'Answer Set EM', 'AE-Match'}
     hits = int(k >= 121) + int(k >= 122)
     assert item[f'Precision@{k}'] == hits / k and item[f'Recall@{k}'] == hits / 2
     assert item[f'Hit@{k}'] == int(k >= 121)
@@ -140,7 +140,7 @@ for status in ('failed', 'timeout', 'refused'):
     result = results[0]
     assert result['MRR@50'] == .5 and result['Hit@50'] == 1
     assert result['Precision@50'] == 1 / 50 and result['Recall@50'] == .5
-    assert result['Answer Set EM'] == result['Answer LLM'] == 0
+    assert result['Answer Set EM'] == 0 and result['AE-Match'] is None
 for invalid in ([], [row, row], [{"question_id": "unknown"}]):
     assert validate_submissions(invalid, assets)[1]
 try:
@@ -156,8 +156,8 @@ assert [r["question_id"] for r in results] == ["long", "short"]
 assert report["questions"] == 2 and report["reference_questions"] == 3
 assert report["metrics"]["Answer Set EM"] == 50 and report["unsuccessful_questions"] == 1
 current_summary, results = evaluate({"q": {"question_id": "q", "answers": []}}, assets)
-assert all(results[0][name] == 0 for name in summary["supported_metrics"] if name != "Answer LLM")
-assert results[0]["Answer LLM"] is None and current_summary["answer_llm_status"] == "not_evaluated"
+assert all(results[0][name] == 0 for name in summary["supported_metrics"] if name != "AE-Match")
+assert results[0]["AE-Match"] is None and current_summary["ae_match_status"] == "not_evaluated"
 
 for answer_text_value in (None, 1, False, [], {}):
     _, errors = validate_submissions([{**row, 'answer_text': answer_text_value}], assets)
@@ -207,7 +207,7 @@ for result in results:
     assert result['Precision@50'] == min(n, 50) / 50
     assert result['Recall@50'] == min(n, 50) / n
 assert all(result['Answer Set EM'] == 1 for result in results)
-assert full_summary['metrics']['Answer LLM'] is None
+assert full_summary['metrics']['AE-Match'] is None
 assert answer_scores('7435', ['5580 seconds'], full_assets)['Answer Set EM'] == 0
 
 def attempt(status, input_tokens, output_tokens, generation_seconds=None, **fields):

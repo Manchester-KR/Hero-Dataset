@@ -50,7 +50,7 @@ The [baseline results](results/README.md) cover all three methods on the [228 de
 
 Submit one prediction per question with a ranked list of **data segment IDs** in `retrieved_segment_ids`. The [evaluator](evaluation/README.md#quality-metrics) counts each eligible KG statement, table row or infobox key–value pair once at its first occurrence. Precision@K, Recall@K, Hit@K and MRR@K share the same cutoff on the first K distinct eligible segments (`--k`, default 50).
 
-The evaluator averages over submitted IDs, including explicit failures. Compare methods on identical ID sets. Answer Set EM checks the answers. The optional Answer LLM metric also checks the cited evidence. Baseline runs report mean input tokens, output tokens, LLM calls and generation time in seconds per question.
+The evaluator averages over submitted IDs, including explicit failures. Compare methods on identical ID sets. Answer Set EM (Ans-EM) compares normalized answer sets. [Answer and Evidence Match (AE-Match)](evaluation/ae_match/README.md) requires both an exact set match and support for every answer from the system’s citations. Add `--ae-match` to run the evidence check with Qwen3.8-27B. Baseline runs report mean input tokens, output tokens, LLM calls and generation time in seconds per question.
 
 Follow the [evaluation guide](evaluation/README.md) for prediction format, metric definitions, commands, and judge configuration. For predictions produced by another method:
 

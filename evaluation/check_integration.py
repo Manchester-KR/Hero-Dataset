@@ -1,4 +1,4 @@
-"""Offline checks for strict scoring and interchangeable joint answer/evidence judges."""
+"""Offline checks for strict scoring and AE-Match across the CLI and baseline."""
 import asyncio
 from contextlib import redirect_stdout
 from copy import deepcopy
@@ -12,8 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'evaluation'), str(ROOT / 'baseline/naive_rag/src')]
-import answer_llm
-import judge
+from ae_match import judge
 import run
 import score
 from naive_rag import __main__ as naive_rag_main
@@ -48,8 +47,8 @@ async def check():
             assert result['metrics']['Precision@50'] == 1 and result['metrics']['Recall@50'] == 50
             assert result['metrics']['Hit@50'] == result['metrics']['MRR@50'] == 50
             assert set(result['metrics']) == set(score.METRICS)
-            assert result['metrics']['Answer LLM'] is None
-            assert result['answer_llm_status'] == 'not_evaluated' and result['status'] == 'scored'
+            assert result['metrics']['AE-Match'] is None
+            assert result['ae_match_status'] == 'not_evaluated' and result['status'] == 'scored'
             with patch.object(sys, 'argv', ['run.py', '--predictions', str(predictions),
                                            '--output-dir', str(directory / 'custom'), '--k', '7']), redirect_stdout(io.StringIO()):
                 assert await run.main_async() == 0
@@ -68,15 +67,14 @@ async def check():
         assert not any((directory / 'offline' / name).exists() for name in
                        ['pending_answer_pairs.jsonl', 'judgments.template.json', 'judgments.used.json'])
         assert 'judge_config' not in json.loads((directory / 'offline/run_manifest.json').read_text())
-        judged = {'metric': 100, 'pending_questions': 0, 'context': {'backend': 'api'},
-                  'per_question': {qid: {'score': 1, 'decision': 'equivalent'} for qid in assets['gold']}}
-        api_config = directory / 'api.json'
-        api_config.write_text('{}')
-        with patch.object(run, 'load_assets', return_value=assets), patch.object(answer_llm, 'evaluate_answer_llm', new_callable=AsyncMock, return_value=judged) as judge_call:
+        runtime = directory / 'runtime.yml'
+        runtime.write_text('paths: {}\nexecution: {generation_concurrency: 1}\n')
+        with patch.object(run, 'load_assets', return_value=assets), patch.object(judge, 'make_generator') as make:
             with patch.object(sys, 'argv', ['run.py', '--predictions', str(predictions), '--output-dir', str(directory / 'offline'),
-                                            '--answer-llm', '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]), redirect_stdout(io.StringIO()):
+                                            '--ae-match', '--ae-match-config', str(runtime)]), redirect_stdout(io.StringIO()):
                 assert await run.main_async() == 0
-            assert json.loads((directory / 'offline/summary.json').read_text())['metrics']['Answer LLM'] == 100
+            assert score.read_json(directory / 'offline/summary.json')['metrics']['AE-Match'] == 0
+            make.assert_not_called()
             original_outputs = {path.name: path.read_bytes() for path in (directory / 'offline').iterdir()}
             other_predictions = directory / 'other-predictions.jsonl'
             other_predictions.write_bytes(predictions.read_bytes())
@@ -97,76 +95,47 @@ async def check():
                         raise AssertionError('Existing output directories require matching input and data bindings')
             assert original_outputs == {path.name: path.read_bytes() for path in (directory / 'offline').iterdir()}
             assert (unrelated / 'summary.json').read_text() == 'unrelated output'
-            result = await run.evaluate_predictions(predictions, directory / 'api', answer_llm=True,
-                                                     answer_llm_backend='api', answer_llm_runtime=api_config)
-            assert result['metrics']['Answer LLM'] == 100
-            assert result['metrics']['Answer Set EM'] == 0
-            assert judge_call.call_args.kwargs['backend'] == 'api'
-            assert judge_call.call_args.kwargs['runtime_path'] == api_config
-            assert judge_call.call_args.kwargs['execute'] is True
             (directory / 'run_manifest.json').write_text(json.dumps({'question_order': ["9", "7435", "unused"],
                 'scope': 'full', 'config': {'paths': {'data_root': 'fixture'}}}))
             (directory / 'trace.jsonl').write_text('')
-            with patch.object(sys, 'argv', ['run.py', '--run-dir', str(directory), '--answer-llm',
-                                            '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]), redirect_stdout(io.StringIO()):
+            with patch.object(sys, 'argv', ['run.py', '--run-dir', str(directory), '--ae-match',
+                                            '--ae-match-config', str(runtime)]), redirect_stdout(io.StringIO()):
                 assert await run.main_async() == 0
-            assert judge_call.call_args.kwargs['backend'] == 'api'
-        class EvidenceJudge:
-            def __init__(self):
-                self.payloads = []
-                self.closed = False
-            def prepare(self, messages):
-                payload = json.loads(messages[1]['content'])
-                self.payloads.append(payload)
-                return payload
-            async def generate(self, payload, seed, request_id):
-                evidence = payload['cited_evidence']
-                if not evidence:
-                    assert payload['prediction_text'] == '' and payload['predicted_answers'] == []
-                    return {'status': 'completed', 'final_response_text': 'different'}
-                assert len(evidence) == 1 and evidence[0]['source_type'] == 'table'
-                assert 'United States' in evidence[0]['content'] and '93 minutes' not in evidence[0]['content']
-                # Both answers are semantically correct; only the country answer has cited support.
-                return {'status': 'completed',
-                        'final_response_text': 'equivalent' if payload['question_id'] == '9' else 'different'}
-            async def close(self):
-                self.closed = True
-        unsupported = deepcopy(rows)
-        unsupported[1]['citations'][0]['selector']['row_index'] = 0
-        unsupported_path = directory / 'unsupported.jsonl'
-        unsupported_path.write_text(''.join(json.dumps(row) + '\n' for row in unsupported))
-        evidence_judge = EvidenceJudge()
-        with patch.object(run, 'load_assets', return_value=assets), \
-             patch.object(judge, 'make_generator', return_value=evidence_judge):
-            joint = await run.evaluate_predictions(unsupported_path, directory / 'joint', answer_llm=True)
-        assert joint['metrics']['Answer LLM'] == 50 and joint['answer_llm_status'] == 'scored'
-        assert joint['metrics']['Answer Set EM'] == 0
-        assert len(evidence_judge.payloads) == 2 and evidence_judge.closed
-        empty_path = directory / 'completed-empty.jsonl'
-        empty_path.write_text(json.dumps({'question_id': '9', 'answer_text': '', 'answers': [], 'citations': []}) + '\n')
-        empty_judge = EvidenceJudge()
-        with patch.object(run, 'load_assets', return_value=assets), \
-             patch.object(judge, 'make_generator', return_value=empty_judge):
-            empty = await run.evaluate_predictions(empty_path, directory / 'completed-empty', answer_llm=True)
-        assert empty['metrics']['Answer LLM'] == 0 and len(empty_judge.payloads) == 1
-        assert empty["questions"] == 1 and empty["reference_questions"] == 2
-        assert len((directory / "completed-empty/per_question.jsonl").read_text().splitlines()) == 1
-        assert empty_judge.payloads[0]['question_id'] == '9' and empty_judge.closed
-        pending = deepcopy(judged)
-        pending.update(metric=None, pending_questions=1)
-        pending['per_question']['9'] = {'score': None, 'decision': 'pending'}
-        with patch.object(run, 'load_assets', return_value=assets), patch.object(answer_llm, 'evaluate_answer_llm', new_callable=AsyncMock, return_value=pending), patch.object(sys, 'argv', ['run.py', '--run-dir', str(directory), '--answer-llm']), redirect_stdout(io.StringIO()):
+            make.assert_not_called()
+        assert score.read_json(directory / 'efficiency.json')['questions'] == 2
+        exact = deepcopy(rows)
+        exact[0]['answers'] = ['United States']
+        exact[1]['answers'] = ['93 minutes']
+        exact[1]['citations'][0]['selector']['row_index'] = 0
+        score.write_jsonl(predictions, exact)
+        generator = AsyncMock()
+        generator.prepare = lambda messages: json.loads(messages[1]['content'])
+        generator.generate.side_effect = [
+            {'status': 'completed', 'final_response_text': label}
+            for label in ('true', 'invalid', 'invalid', 'false')]
+        with patch.object(run, 'load_assets', return_value=assets), patch('ae_match.verify_files'), \
+             patch.object(judge, 'make_generator', return_value=generator), \
+             patch.object(sys, 'argv', ['run.py', '--run-dir', str(directory), '--ae-match',
+                                        '--ae-match-config', str(runtime)]), redirect_stdout(io.StringIO()):
             assert await run.main_async() == 3
-        assert json.loads((directory / "efficiency.json").read_text())["questions"] == 2
-        final = json.loads((directory / 'metrics/summary.json').read_text())
-        assert final['status'] == 'pending_answer_llm' and final['metrics']['Answer Set EM'] == 0
+            pending = score.read_json(directory / 'metrics/summary.json')
+            assert pending['status'] == 'pending_ae_match' and pending['metrics']['AE-Match'] is None
+            assert pending['pending_ae_match_questions'] == 1
+            assert await run.main_async() == 0
+        final = score.read_json(directory / 'metrics/summary.json')
+        assert final['metrics']['Answer Set EM'] == 100 and final['metrics']['AE-Match'] == 50
+        assert final['ae_match_status'] == 'scored' and generator.generate.await_count == 4
+        for call in generator.generate.await_args_list:
+            body = call.args[0]
+            assert set(body) == {'question', 'question_id', 'predicted_answers', 'cited_evidence'}
+            assert '93 minutes' not in body['cited_evidence'][0]['content']
+        generator.close.assert_awaited()
         with patch.object(naive_rag_main, 'load_config', return_value={'generation': {}, 'runtime_config': 'runtime.yml'}), patch.dict(sys.modules, {'naive_rag.runner': SimpleNamespace(run_experiment=AsyncMock(return_value=directory))}), patch.object(run, 'evaluate_run', new_callable=AsyncMock, return_value={'status': 'scored'}) as evaluate_run, redirect_stdout(io.StringIO()):
-            assert await asyncio.to_thread(naive_rag_main.main, ['run', '--method', 'naive_rag', '--rank-k', '11', '--answer-llm-backend', 'api', '--answer-llm-config', str(api_config)]) == 0
+            assert await asyncio.to_thread(naive_rag_main.main, ['run', '--method', 'naive_rag', '--rank-k', '11', '--ae-match-config', str(runtime)]) == 0
             assert evaluate_run.call_args.kwargs['k'] == 11
-            assert evaluate_run.call_args.kwargs['answer_llm_backend'] == 'api'
-            assert evaluate_run.call_args.kwargs['answer_llm_runtime'] == api_config
-            assert evaluate_run.call_args.kwargs['answer_llm'] is True
-        print('PASS: strict Answer Set EM remains independent; joint Answer LLM rejects a correct answer with unsupported citations; standalone/run/baseline preserve local/API routing.')
+            assert evaluate_run.call_args.kwargs['ae_match_runtime'] == runtime
+            assert evaluate_run.call_args.kwargs['ae_match'] is True
+        print('PASS: strict Answer Set EM, AE-Match, pending decisions and baseline integration.')
 
 
 async def check_generation_trace():
