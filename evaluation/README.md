@@ -1,6 +1,6 @@
-# HERO-QA evaluation
+# HEQA evaluation
 
-The evaluator identifies [HERO-QA v1.0.0](https://doi.org/10.5281/zenodo.25287996) by the combined SHA-256 fingerprint of the five extracted files. Other inputs are labeled `custom`. Each submitted question ID counts once, including explicit failures. Omitted IDs are excluded.
+The evaluator identifies [HEQA v1.0.0](https://doi.org/10.5281/zenodo.25287996) by the combined SHA-256 fingerprint of the five extracted files. Other inputs are labeled `custom`. Each submitted question ID counts once, including explicit failures. Omitted IDs are excluded.
 
 Install the [complete release](../Data/README.md#download-and-installation). The evaluator reads each question’s confirmed answers and Golden Evidence references from **QA Pairs**. It follows those references through **Evidence Annotations** to the **Data Corpus**. See the [file and selector guide](../Data/README.md#how-to-read-the-annotations).
 

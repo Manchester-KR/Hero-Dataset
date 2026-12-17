@@ -1,4 +1,4 @@
-"""Map serialized corpus unit IDs and verified selectors to HERO-QA data segments."""
+"""Map serialized corpus unit IDs and verified selectors to HEQA data segments."""
 from collections import Counter
 
 from naive_rag.serialization.infobox import field_id

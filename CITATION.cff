@@ -1,7 +1,7 @@
 cff-version: 1.2.0
-message: "If you use the HERO-QA benchmark, please cite this dataset."
+message: "If you use the HEQA benchmark, please cite this dataset."
 type: dataset
-title: "HERO-QA: A Benchmark for Question Answering over Heterogeneous Data"
+title: "HEQA: A Benchmark for Evidence-grounded Question Answering over Heterogeneous Data"
 version: "1.0.0"
 authors:
   - family-names: "Xu"

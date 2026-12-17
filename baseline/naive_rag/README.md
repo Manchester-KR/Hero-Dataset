@@ -1,6 +1,6 @@
 # Naive RAG baseline
 
-For HERO-QA, Naive RAG serializes source records from the Data Corpus and searches one BGE Large index in a single pass. A **chunk** is a span of serialized text used for retrieval. It can split a long data segment or cover several segments. The generator receives the full records selected by the top chunks and returns answers with citations.
+For HEQA, Naive RAG serializes source records from the Data Corpus and searches one BGE Large index in a single pass. A **chunk** is a span of serialized text used for retrieval. It can split a long data segment or cover several segments. The generator receives the full records selected by the top chunks and returns answers with citations.
 
 A citation identifies the content the model uses to support an answer. The [Evidence Annotations](../../Data/README.md#how-to-read-the-annotations) identify human-verified support for evaluation and stay outside the index and generation prompt.
 
@@ -168,4 +168,4 @@ Pass `--backend openai_api` and set the environment variable named by `generatio
 
 Each generation attempt has a 600-second deadline. The local adapter stops and closes the worker on timeout before retrying. Retryable transport failures, server errors, and timeouts allow three additional attempts, with a 5-second delay. Invalid final JSON, truncation, or invalid citations fail without repair calls.
 
-For resume, rerun the original command with `--resume` and the same configuration, prompt assets, index, seed, and question order. Committed terminal questions, including failures, are skipped. Completed model generations remain in efficiency accounting even if subsequent answer parsing fails. The [evaluation guide](../../evaluation/README.md#efficiency) defines token, call, and timing accounting for the HERO-QA baselines.
+For resume, rerun the original command with `--resume` and the same configuration, prompt assets, index, seed, and question order. Committed terminal questions, including failures, are skipped. Completed model generations remain in efficiency accounting even if subsequent answer parsing fails. The [evaluation guide](../../evaluation/README.md#efficiency) defines token, call, and timing accounting for the HEQA baselines.

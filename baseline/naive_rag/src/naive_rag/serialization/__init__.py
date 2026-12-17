@@ -1,1 +1,1 @@
-"""Serialize HERO-QA source records from knowledge graphs, tables, and infoboxes."""
+"""Serialize HEQA source records from knowledge graphs, tables, and infoboxes."""

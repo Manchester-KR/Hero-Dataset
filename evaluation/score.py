@@ -1,4 +1,4 @@
-"""Score data segment retrieval and Answer Set EM for submitted HERO-QA questions."""
+"""Score data segment retrieval and Answer Set EM for submitted HEQA questions."""
 import argparse
 import hashlib
 import json

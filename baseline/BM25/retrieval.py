@@ -1,4 +1,4 @@
-"""BM25Okapi over passages rendered from the HERO-QA Data Corpus."""
+"""BM25Okapi over passages rendered from the HEQA Data Corpus."""
 
 from dataclasses import dataclass
 from html import unescape
@@ -25,7 +25,7 @@ def tokenize(text):
 
 
 def render(document, offset):
-    """Use the CONVINSE evidence templates with serialized HERO-QA source records."""
+    """Use the CONVINSE evidence templates with serialized HEQA source records."""
     source_type = document['source_type']
     context = document['context_text']
     units = document['units']

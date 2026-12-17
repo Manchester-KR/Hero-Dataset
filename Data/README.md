@@ -1,6 +1,6 @@
-# HERO-QA data guide
+# HEQA data guide
 
-[HERO-QA v1.0.0](https://doi.org/10.5281/zenodo.25287996) contains 500 questions about movies (245) and television series (255), 665 human-verified answers and 803,140 data segments. Each question links to its supporting evidence.
+[HEQA v1.0.0](https://doi.org/10.5281/zenodo.25287996) contains 500 questions about movies (245) and television series (255), 665 human-verified answers and 803,140 data segments. Each question links to its supporting evidence.
 
 The three archives form a single dataset. Use the [SHA-256 checksums](SHA256SUMS) to verify the files before extraction. KG statements use the `canonical-v1` identity scheme.
 
@@ -87,7 +87,7 @@ There is one row per question:
 | `source_split` | Original CompMix-IR split, one of `train`, `dev`, or `test` |
 | `evidence_refs` | References to this question’s Golden Evidence $E_g(q)$ |
 
-The `source_split` field records provenance only. We matched each `question_id`, including rewritten questions, to the original CompMix [train](https://qa.mpi-inf.mpg.de/compmix/train_set.json), [dev](https://qa.mpi-inf.mpg.de/compmix/dev_set.json), or [test](https://qa.mpi-inf.mpg.de/compmix/test_set.json) file used for the CompMix-IR split definitions. Of the 500 questions, 272 originate from train, 82 from dev, and 146 from test. Selecting dev and test yields 228 questions. These labels do not define training data for HERO-QA or guarantee that a model has never seen a question. Keep them out of model inputs.
+The `source_split` field records provenance only. We matched each `question_id`, including rewritten questions, to the original CompMix [train](https://qa.mpi-inf.mpg.de/compmix/train_set.json), [dev](https://qa.mpi-inf.mpg.de/compmix/dev_set.json), or [test](https://qa.mpi-inf.mpg.de/compmix/test_set.json) file used for the CompMix-IR split definitions. Of the 500 questions, 272 originate from train, 82 from dev, and 146 from test. Selecting dev and test yields 228 questions. These labels do not define training data for HEQA or guarantee that a model has never seen a question. Keep them out of model inputs.
 
 Answer `id` is empty and confirmed answer text is stored in `label`. KG references are the `kg:sha256:…` record IDs themselves. Each identifies exactly one canonical statement, and references within a question are unique. Table and infobox references identify the selected table row, whole table, infobox key–value pair or image caption through their selectors.
 

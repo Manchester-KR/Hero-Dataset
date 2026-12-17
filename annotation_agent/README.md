@@ -1,4 +1,4 @@
-# HERO-QA annotation agent
+# HEQA annotation agent
 
 This folder shows how we propose answers and supporting evidence for human review. It includes the English [prompt](annotation_prompt_en.txt) and [output schema](annotation_output.schema.json) used in the question-only annotation run. The Python implementation adapts the original runner to ordinary JSONL files.
 
@@ -46,7 +46,7 @@ The runner starts an isolated read-only session per attempt with web search disa
 
 ## Using the released corpus
 
-For a new experiment, point `ANNOTATION_CORPUS` at the directory containing `kg.jsonl`, `tables.jsonl` and `infoboxes.jsonl` from [HERO-QA v1.0.0](https://zenodo.org/records/25287996). Set it before building the index and keep it set for the run. [corpus.py](corpus.py) builds a local index from these files. Use a new corpus directory when changing snapshots. Supply a JSON array or JSONL file of questions with unique numeric string IDs and nonempty question and domain strings.
+For a new experiment, point `ANNOTATION_CORPUS` at the directory containing `kg.jsonl`, `tables.jsonl` and `infoboxes.jsonl` from [HEQA v1.0.0](https://zenodo.org/records/25287996). Set it before building the index and keep it set for the run. [corpus.py](corpus.py) builds a local index from these files. Use a new corpus directory when changing snapshots. Supply a JSON array or JSONL file of questions with unique numeric string IDs and nonempty question and domain strings.
 
 The original annotation searched the Base Corpus $D_0$. The published Data Corpus $D$ is a selected subset. Search results can differ. The adapter uses local navigation references such as `#target=0`, `#row=0` and `#field=Language&occurrence=0`. These require mapping before use in the public evaluation format. The release also supports image-caption annotations outside this runner’s field selectors.
 
@@ -63,7 +63,7 @@ the screener. Repeating --corpus is an error. Use separate output directories
 and indexes for separate scopes.
 
 From annotation_agent, export each desired scope independently from the
-downloaded HERO release. Skip the export for a ready-to-use corpus.
+downloaded HEQA release. Skip the export for a ready-to-use corpus.
 
 ```sh
 python export_scope.py --scope D1 --out runs/input-D1

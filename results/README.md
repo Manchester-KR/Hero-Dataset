@@ -1,4 +1,4 @@
-# HERO-QA v1.0.0 baseline results
+# HEQA v1.0.0 baseline results
 
 ## Paper results on 228 questions
 
@@ -27,7 +27,7 @@ All scores use the same 500 questions. Naive RAG matches 391 answer sets exactly
 
 ## Scoring protocol
 
-We scored archived top-100 runs against [HERO-QA v1.0.0](https://zenodo.org/records/25287996). We excluded records outside the released corpus from rankings and citations, preserved the order of the remaining results and kept the original answers. We did not refill the rankings or rerun generation.
+We scored archived top-100 runs against [HEQA v1.0.0](https://zenodo.org/records/25287996). We excluded records outside the released corpus from rankings and citations, preserved the order of the remaining results and kept the original answers. We did not refill the rankings or rerun generation.
 
 [AE-Match](../evaluation/ae_match/README.md) requires Answer Set EM and a positive evidence judgment. We used Qwen3.8-27B with the [evidence prompt](../evaluation/ae_match/ae_match_judge_prompt.txt) to assess the retained citations for every exact match. The judge saw no reference answers. It returned 387 valid labels on the first pass and four after a format reminder. The dev/test results use the corresponding subset of the 500 per-question scores.
 

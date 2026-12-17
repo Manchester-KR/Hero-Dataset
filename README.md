@@ -1,8 +1,10 @@
-# HERO-QA
+# HEQA: A Benchmark for Evidence-grounded Question Answering over Heterogeneous Data
 
-HERO-QA is a benchmark for evidence retrieval and evidence-grounded question answering over knowledge graphs (KGs), tables, and infoboxes. It covers 500 questions about movies and television series with 665 human-verified answers. For 403 questions (80.6%), verified evidence spans at least two source types.
+HEQA evaluates evidence retrieval and evidence-grounded question answering over Wikidata statements, Wikipedia tables, and infoboxes. It pairs 500 questions about movies and television series with 665 human-verified answers. For 403 questions (80.6%), the verified evidence spans at least two data types.
 
-[Download HERO-QA v1.0.0 on Zenodo](https://zenodo.org/records/25287996) · [DOI 10.5281/zenodo.25287996](https://doi.org/10.5281/zenodo.25287996) · [Data guide](Data/README.md) · [Evaluation](evaluation/README.md) · [Results](results/README.md)
+[Download HEQA v1.0.0 on Zenodo](https://zenodo.org/records/25287996) · [DOI 10.5281/zenodo.25287996](https://doi.org/10.5281/zenodo.25287996)
+
+Download all three archives from Zenodo to get the complete dataset. This repository provides the [data guide](Data/README.md), [three baseline implementations](#run-a-baseline), [evaluation scripts](evaluation/README.md), and [baseline results](results/README.md).
 
 | Paper term | Files under `Data/` | What they contain |
 | --- | --- | --- |
@@ -30,7 +32,7 @@ Data/
 
 The [data guide](Data/README.md) describes each file, its ID fields and its role in the benchmark. The [data license](Data/LICENSE.md) documents source attribution.
 
-To request the [English Wikipedia snapshot and historical Wikidata revisions](Data/README.md#source-snapshots) used to build the HERO-QA Base Corpus, please email Beiyu Xu at [beiyu.xu@postgrad.manchester.ac.uk](mailto:beiyu.xu@postgrad.manchester.ac.uk).
+To request the [English Wikipedia snapshot and historical Wikidata revisions](Data/README.md#source-snapshots) used to build the HEQA Base Corpus, please email Beiyu Xu at [beiyu.xu@postgrad.manchester.ac.uk](mailto:beiyu.xu@postgrad.manchester.ac.uk).
 
 ## Run a baseline
 

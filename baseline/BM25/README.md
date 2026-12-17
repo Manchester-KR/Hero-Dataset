@@ -1,6 +1,6 @@
 # BM25 + FiD baseline
 
-This retriever + generator baseline adapts the BM25 + FiD comparison in [UniHGKR §6.4 and Table 6](https://aclanthology.org/2025.naacl-long.234.pdf#page=9) to the HERO-QA Data Corpus and evaluator. It uses the public CONVINSE ConvMix FiD checkpoint. The exact checkpoint and input length for the original comparison's BM25 row are unspecified; the settings below define this implementation.
+This retriever + generator baseline adapts the BM25 + FiD comparison in [UniHGKR §6.4 and Table 6](https://aclanthology.org/2025.naacl-long.234.pdf#page=9) to the HEQA Data Corpus and evaluator. It uses the public CONVINSE ConvMix FiD checkpoint. The exact checkpoint and input length for the original comparison's BM25 row are unspecified; the settings below define this implementation.
 
 ## Install the environment and prepare inputs
 

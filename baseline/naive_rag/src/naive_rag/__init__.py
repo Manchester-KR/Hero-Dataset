@@ -1,1 +1,1 @@
-"""Naive RAG baseline for HERO-QA."""
+"""Naive RAG baseline for HEQA."""

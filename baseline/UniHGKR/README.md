@@ -1,10 +1,10 @@
 # UniHGKR-base + FiD
 
-This HERO-QA adaptation uses [UniHGKR-base](https://github.com/ZhishanQ/UniHGKR#32-evaluate-unihgkr-base-on-compmix-ir) and the top 100 retrieved passages described in [section 6.4](https://aclanthology.org/2025.naacl-long.234.pdf#page=9). It selects the 82 dev and 146 test questions by original CompMix-IR `source_split`. The model sees question text and a domain instruction during retrieval. Split labels, reference answers, and Golden Evidence annotations stay outside the model inputs.
+This HEQA adaptation uses [UniHGKR-base](https://github.com/ZhishanQ/UniHGKR#32-evaluate-unihgkr-base-on-compmix-ir) and the top 100 retrieved passages described in [section 6.4](https://aclanthology.org/2025.naacl-long.234.pdf#page=9). It selects the 82 dev and 146 test questions by original CompMix-IR `source_split`. The model sees question text and a domain instruction during retrieval. Split labels, reference answers, and Golden Evidence annotations stay outside the model inputs.
 
 ## Setup and prediction
 
-From the project root follow the [BM25 + FiD setup](../BM25/README.md#install-the-environment-and-prepare-inputs) through checkpoint and tokenizer preparation. Use the Hero environment, HERO-QA QA Pairs file, shared serialized corpus and a CUDA GPU. The first retrieval downloads the pinned [retriever](https://huggingface.co/ZhishanQ/UniHGKR-base/tree/cc3c74026b0434e6d34641e9b71a2fc30019c75f). Choose a fresh run directory for each run.
+From the project root follow the [BM25 + FiD setup](../BM25/README.md#install-the-environment-and-prepare-inputs) through checkpoint and tokenizer preparation. Use the Hero environment, HEQA QA Pairs file, shared serialized corpus and a CUDA GPU. The first retrieval downloads the pinned [retriever](https://huggingface.co/ZhishanQ/UniHGKR-base/tree/cc3c74026b0434e6d34641e9b71a2fc30019c75f). Choose a fresh run directory for each run.
 
 ```bash
 export PYTHONPATH="$PWD/outputs/bm25/deps${PYTHONPATH:+:$PYTHONPATH}"

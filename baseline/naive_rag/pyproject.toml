@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hero-naive-rag"
 version = "0.1.0"
-description = "Naive RAG baseline for HERO-QA evidence retrieval and evidence-grounded question answering"
+description = "Naive RAG baseline for HEQA evidence retrieval and evidence-grounded question answering"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [

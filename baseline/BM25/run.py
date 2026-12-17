@@ -1,4 +1,4 @@
-"""Run the BM25 + FiD baseline and write JSONL for the HERO-QA evaluator."""
+"""Run the BM25 + FiD baseline and write JSONL for the HEQA evaluator."""
 
 import argparse
 import json

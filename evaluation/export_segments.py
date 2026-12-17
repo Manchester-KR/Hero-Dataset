@@ -1,4 +1,4 @@
-"""Recover ranked segment IDs from archived HERO-QA baseline outputs."""
+"""Recover ranked segment IDs from archived HEQA baseline outputs."""
 import argparse
 import json
 from pathlib import Path
